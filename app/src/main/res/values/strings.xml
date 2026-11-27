@@ -619,8 +619,10 @@
   <string name="more_actions">More</string>
   <string name="menu_article">Article</string>
   <string name="menu_list">Menu</string>
-  <!-- How long an article takes to read, in the list under its title. -->
-  <string name="reading_minutes">%1$s min</string>
+  <!-- How long an article takes to read, in the list under its title: one letter a unit, to keep the line short. -->
+  <string name="reading_minutes">%1$sm</string>
+  <string name="reading_hours">%1$sh</string>
+  <string name="reading_hours_minutes">%1$sh %2$sm</string>
   <string name="add_feed_looking">Looking for the site\'s feed…</string>
   <!-- On Add feed, once a shared, scanned or typed address has been fetched -->
   <string name="looked_feed">This is a feed.</string>

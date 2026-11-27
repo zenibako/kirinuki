@@ -213,7 +213,11 @@ private fun ArticleRow(
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // One line, joined with " · ": where from, when, how long. The feed's name gives way
+        // first when the line is too long; the date and length are short and always whole.
+        val length = readingTime(item.wordCount)
+        val tail = listOfNotNull(item.pubDate.ifBlank { null }, length).joinToString(SEPARATOR)
+        Row {
             if (showFeedName) {
                 TextMMD(
                     text = item.feedTitle,
@@ -221,11 +225,9 @@ private fun ArticleRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
+                if (tail.isNotEmpty()) TextMMD(text = SEPARATOR, maxLines = 1)
             }
-            TextMMD(text = item.pubDate, maxLines = 1)
-            readingMinutes(item.wordCount)?.let { minutes ->
-                TextMMD(text = stringResource(R.string.reading_minutes, minutes.toString()), maxLines = 1)
-            }
+            if (tail.isNotEmpty()) TextMMD(text = tail, maxLines = 1)
         }
     }
 }
@@ -240,3 +242,18 @@ private const val WORDS_PER_MINUTE = 230
  */
 internal fun readingMinutes(words: Int): Int? =
     if (words < 100) null else (words + WORDS_PER_MINUTE - 1) / WORDS_PER_MINUTE
+
+private const val SEPARATOR = " · "
+
+/** [readingMinutes] in one-letter units: "6m", "1h", "1h 20m"; null when there is too little to say. */
+@Composable
+private fun readingTime(words: Int): String? {
+    val minutes = readingMinutes(words) ?: return null
+    val hours = minutes / 60
+    val rest = minutes % 60
+    return when {
+        hours == 0 -> stringResource(R.string.reading_minutes, minutes.toString())
+        rest == 0 -> stringResource(R.string.reading_hours, hours.toString())
+        else -> stringResource(R.string.reading_hours_minutes, hours.toString(), rest.toString())
+    }
+}

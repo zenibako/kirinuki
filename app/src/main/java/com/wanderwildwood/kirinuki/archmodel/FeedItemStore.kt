@@ -3,6 +3,7 @@ package com.wanderwildwood.kirinuki.archmodel
 import android.app.Application
 import android.content.Context
 import android.text.format.DateFormat
+import android.text.format.DateUtils
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
@@ -39,6 +40,10 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.time.temporal.ChronoUnit
+import java.util.Locale
 import java.util.Date
 import java.util.TimeZone
 
@@ -420,18 +425,37 @@ private fun PreviewItem.toFeedListItem(context: Context) =
         wordCount = if (wordCountFull > 0) wordCountFull else wordCount,
     )
 
+/**
+ * When an article came out, day-relative as the Kompakt's own apps put it: the time for today,
+ * "Yesterday", the weekday within the last six days, then "23 Nov" (with the year when it is not
+ * this year). Never "5 min ago": a label that ticks redraws the panel for nothing. Locale and
+ * the phone's 12/24-hour setting are followed.
+ */
 internal fun ZonedDateTime?.formatForFeed(
     context: Context,
     zoneId: ZoneId = ZoneId.systemDefault(),
     today: LocalDate = LocalDate.now(zoneId),
 ): String =
     this?.let { publicationDate ->
-        val formatter =
-            if (publicationDate.withZoneSameInstant(zoneId).toLocalDate() >= today) {
-                DateFormat.getTimeFormat(context)
-            } else {
-                DateFormat.getMediumDateFormat(context)
+        val local = publicationDate.withZoneSameInstant(zoneId)
+        val day = local.toLocalDate()
+        val daysAgo = ChronoUnit.DAYS.between(day, today)
+        val locale = context.resources.configuration.locales[0] ?: Locale.getDefault()
+        when {
+            // Today, or a date in the future (a feed with its clock ahead): the time.
+            daysAgo <= 0 ->
+                DateFormat.getTimeFormat(context).apply { timeZone = TimeZone.getTimeZone(zoneId) }
+                    .format(Date.from(publicationDate.toInstant()))
+            daysAgo == 1L ->
+                DateUtils.getRelativeTimeSpanString(
+                    local.toInstant().toEpochMilli(),
+                    today.atStartOfDay(zoneId).plusHours(12).toInstant().toEpochMilli(),
+                    DateUtils.DAY_IN_MILLIS,
+                ).toString()
+            daysAgo < 7 -> day.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
+            else -> {
+                val skeleton = if (day.year == today.year) "dMMM" else "dMMMyyyy"
+                DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale).format(day)
             }
-        formatter.timeZone = TimeZone.getTimeZone(zoneId)
-        formatter.format(Date.from(publicationDate.toInstant()))
+        }
     } ?: ""
