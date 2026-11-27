@@ -38,6 +38,7 @@ import org.kodein.di.instance
 import java.net.URL
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -430,6 +431,9 @@ private fun PreviewItem.toFeedListItem(context: Context) =
  * "Yesterday", the weekday within the last six days, then "23 Nov" (with the year when it is not
  * this year). Never "5 min ago": a label that ticks redraws the panel for nothing. Locale and
  * the phone's 12/24-hour setting are followed.
+ *
+ * A feed that gives only a day ([isDayOnly]) is shown on that day, and "Today" rather than a
+ * time it never stated.
  */
 internal fun ZonedDateTime?.formatForFeed(
     context: Context,
@@ -437,19 +441,21 @@ internal fun ZonedDateTime?.formatForFeed(
     today: LocalDate = LocalDate.now(zoneId),
 ): String =
     this?.let { publicationDate ->
-        val local = publicationDate.withZoneSameInstant(zoneId)
-        val day = local.toLocalDate()
+        val day = publicationDate.feedDay(zoneId)
         val daysAgo = ChronoUnit.DAYS.between(day, today)
         val locale = context.resources.configuration.locales[0] ?: Locale.getDefault()
+        // Midday on each day, so "Today" and "Yesterday" never fall on a boundary.
+        fun noon(of: LocalDate) = of.atStartOfDay(zoneId).plusHours(12).toInstant().toEpochMilli()
         when {
-            // Today, or a date in the future (a feed with its clock ahead): the time.
-            daysAgo <= 0 ->
+            // Today, or a date in the future (a feed with its clock ahead): the time, when the
+            // feed gave one.
+            daysAgo <= 0 && !publicationDate.isDayOnly() ->
                 DateFormat.getTimeFormat(context).apply { timeZone = TimeZone.getTimeZone(zoneId) }
                     .format(Date.from(publicationDate.toInstant()))
-            daysAgo == 1L ->
+            daysAgo <= 1 ->
                 DateUtils.getRelativeTimeSpanString(
-                    local.toInstant().toEpochMilli(),
-                    today.atStartOfDay(zoneId).plusHours(12).toInstant().toEpochMilli(),
+                    noon(minOf(day, today)),
+                    noon(today),
                     DateUtils.DAY_IN_MILLIS,
                 ).toString()
             daysAgo < 7 -> day.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
@@ -459,3 +465,18 @@ internal fun ZonedDateTime?.formatForFeed(
             }
         }
     } ?: ""
+
+/**
+ * True when the feed gave a day and no time: exactly midnight, to the nanosecond, in the feed's
+ * own zone. Feeds that date by day alone (matklad's, many static-site blogs) come through as
+ * "2026-05-12T00:00Z"; a story really posted at the stroke of midnight loses nothing by being
+ * shown on its day.
+ */
+internal fun ZonedDateTime.isDayOnly(): Boolean = toLocalTime() == LocalTime.MIDNIGHT
+
+/**
+ * The day an article belongs to on this phone's calendar. A day-only date is that day wherever
+ * the phone is: moved to New York, midnight UTC on 12 May would be the evening of the 11th.
+ */
+internal fun ZonedDateTime.feedDay(zoneId: ZoneId): LocalDate =
+    if (isDayOnly()) toLocalDate() else withZoneSameInstant(zoneId).toLocalDate()
