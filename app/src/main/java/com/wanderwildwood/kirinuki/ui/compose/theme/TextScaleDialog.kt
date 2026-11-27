@@ -7,7 +7,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mudita.mmd.components.text.TextMMD
 import com.wanderwildwood.kirinuki.R
@@ -31,12 +30,7 @@ fun TextScaleDialog(
     onScale: (Float) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    EInkDialog(onDismiss = onDismiss) {
-        TextMMD(
-            text = stringResource(R.string.text_scale),
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.fillMaxWidth(),
-        )
+    EInkSheet(onDismiss = onDismiss, title = stringResource(R.string.text_scale)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -51,5 +45,6 @@ fun TextScaleDialog(
             BarAction("−", { onScale((scale - 0.1f).coerceAtLeast(0.5f)) })
             BarAction("+", { onScale((scale + 0.1f).coerceAtMost(3.0f)) })
         }
+        SheetCancel(label = stringResource(R.string.done), onClick = onDismiss)
     }
 }

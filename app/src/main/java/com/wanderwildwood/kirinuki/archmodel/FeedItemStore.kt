@@ -415,7 +415,9 @@ private fun PreviewItem.toFeedListItem(context: Context) =
         bookmarked = bookmarked,
         rawPubDate = pubDate,
         primarySortTime = primarySortTime,
-        wordCount = bestWordCount,
+        // The whole article once it has been fetched, whatever the feed's setting; until then
+        // what the feed carried. (bestWordCount gives 0 for a full-text feed not yet fetched.)
+        wordCount = if (wordCountFull > 0) wordCountFull else wordCount,
     )
 
 internal fun ZonedDateTime?.formatForFeed(

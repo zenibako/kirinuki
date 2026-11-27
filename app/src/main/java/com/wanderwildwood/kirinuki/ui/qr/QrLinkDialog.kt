@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
@@ -20,7 +21,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mudita.mmd.components.text.TextMMD
 import com.wanderwildwood.kirinuki.R
-import com.wanderwildwood.kirinuki.ui.compose.theme.EInkDialog
+import com.wanderwildwood.kirinuki.ui.compose.theme.EInkSheet
 import com.wanderwildwood.kirinuki.ui.compose.theme.HouseButton
 import com.wanderwildwood.kirinuki.ui.compose.theme.keepColors
 
@@ -36,7 +37,7 @@ fun QrLinkDialog(
 ) {
     val matrix = remember(link) { runCatching { QrCodes.encode(link) }.getOrNull() }
     val description = stringResource(R.string.qr_show_link)
-    EInkDialog(onDismiss = onDismiss) {
+    EInkSheet(onDismiss = onDismiss, title = description) {
         TextMMD(
             text = stringResource(R.string.qr_show_link_hint),
             style = MaterialTheme.typography.bodyMedium,
@@ -48,8 +49,11 @@ fun QrLinkDialog(
             Canvas(
                 modifier =
                     Modifier
-                        .padding(vertical = 12.dp)
+                        .padding(vertical = 4.dp)
+                        // Not the whole width: the sheet would then fill the screen, and the
+                        // page it came from is what tells you which link this is.
                         .fillMaxWidth()
+                        .heightIn(max = 260.dp)
                         .aspectRatio(1f)
                         .keepColors()
                         .semantics { contentDescription = description },
@@ -85,13 +89,14 @@ fun QrLinkDialog(
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                modifier = Modifier.fillMaxWidth(),
             )
         }
         HouseButton(
             label = stringResource(R.string.qr_close),
             onClick = onDismiss,
             modifier = Modifier.fillMaxWidth(),
+            on = true,
         )
     }
 }
