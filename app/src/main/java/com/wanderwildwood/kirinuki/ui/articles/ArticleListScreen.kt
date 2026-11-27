@@ -26,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.wanderwildwood.kirinuki.ui.compose.components.DottedRule
+import com.wanderwildwood.kirinuki.ui.compose.components.BarTitle
 import com.wanderwildwood.kirinuki.ui.PagedColumn
 import com.wanderwildwood.kirinuki.ui.pulledWords
 import com.wanderwildwood.kirinuki.ui.rememberPull
@@ -106,7 +107,7 @@ fun ArticleListScreen(
         topBar = {
             TopAppBarMMD(
                 title = {
-                    TextMMD(text = title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    BarTitle(text = title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 },
                 navigationIcon = {
                     BarIcon(
@@ -209,7 +210,7 @@ private fun ArticleRow(
     ) {
         TextMMD(
             text = item.title,
-            fontWeight = if (item.unread) FontWeight.Bold else FontWeight.Normal,
+            fontWeight = if (item.unread) FontWeight.Black else FontWeight.Normal,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
         )
@@ -217,17 +218,20 @@ private fun ArticleRow(
         // first when the line is too long; the date and length are short and always whole.
         val length = readingTime(item.wordCount)
         val tail = listOfNotNull(item.pubDate.ifBlank { null }, length).joinToString(SEPARATOR)
+        // 18 sp, a step under the title, as the stock lists set times and captions.
+        val meta = MaterialTheme.typography.bodyMedium
         Row {
             if (showFeedName) {
                 TextMMD(
                     text = item.feedTitle,
+                    style = meta,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                if (tail.isNotEmpty()) TextMMD(text = SEPARATOR, maxLines = 1)
+                if (tail.isNotEmpty()) TextMMD(text = SEPARATOR, style = meta, maxLines = 1)
             }
-            if (tail.isNotEmpty()) TextMMD(text = tail, maxLines = 1)
+            if (tail.isNotEmpty()) TextMMD(text = tail, style = meta, maxLines = 1)
         }
     }
 }

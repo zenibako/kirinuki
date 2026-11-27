@@ -1,6 +1,7 @@
 package com.wanderwildwood.kirinuki.ui.article
 
 import com.wanderwildwood.kirinuki.ui.compose.utils.textActions
+import com.wanderwildwood.kirinuki.ui.compose.components.BarTitle
 import androidx.compose.foundation.text.selection.SelectionContainer
 import android.content.res.Configuration
 import androidx.compose.foundation.clickable
@@ -135,7 +136,7 @@ fun ArticleScreen(
         topBar = {
             TopAppBarMMD(
                 title = {
-                    TextMMD(
+                    BarTitle(
                         text = article?.feedDisplayTitle.orEmpty(),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

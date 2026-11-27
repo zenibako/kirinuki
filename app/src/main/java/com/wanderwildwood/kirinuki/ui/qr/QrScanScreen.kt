@@ -43,6 +43,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.mudita.mmd.components.text.TextMMD
 import com.mudita.mmd.components.top_app_bar.TopAppBarMMD
 import com.wanderwildwood.kirinuki.R
+import com.wanderwildwood.kirinuki.ui.compose.components.BarTitle
 import com.wanderwildwood.kirinuki.net.scannedAddress
 import com.wanderwildwood.kirinuki.ui.compose.components.BarIcon
 import com.wanderwildwood.kirinuki.ui.compose.theme.DarkMode
@@ -85,7 +86,7 @@ fun QrScanScreen(
         modifier = modifier,
         topBar = {
             TopAppBarMMD(
-                title = { TextMMD(text = stringResource(R.string.qr_scan_title)) },
+                title = { BarTitle(text = stringResource(R.string.qr_scan_title)) },
                 navigationIcon = {
                     BarIcon(
                         icon = Icons.Back,

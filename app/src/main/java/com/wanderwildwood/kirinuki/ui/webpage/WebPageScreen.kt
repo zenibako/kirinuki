@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mudita.mmd.components.text.TextMMD
 import com.mudita.mmd.components.top_app_bar.TopAppBarMMD
 import com.wanderwildwood.kirinuki.R
+import com.wanderwildwood.kirinuki.ui.compose.components.BarTitle
 import com.wanderwildwood.kirinuki.net.isSmolnetUrl
 import com.wanderwildwood.kirinuki.net.isWebUrl
 import com.wanderwildwood.kirinuki.ui.ReaderColumn
@@ -77,7 +78,7 @@ fun WebPageScreen(
         topBar = {
             TopAppBarMMD(
                 title = {
-                    TextMMD(
+                    BarTitle(
                         text = hostOf(url),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

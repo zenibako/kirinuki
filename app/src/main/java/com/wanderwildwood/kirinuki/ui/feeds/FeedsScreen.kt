@@ -16,6 +16,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -26,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.wanderwildwood.kirinuki.ui.compose.components.DottedRule
+import com.wanderwildwood.kirinuki.ui.compose.components.BarTitle
 import com.wanderwildwood.kirinuki.ui.PagedColumn
 import com.wanderwildwood.kirinuki.ui.pulledWords
 import com.wanderwildwood.kirinuki.ui.rememberPull
@@ -41,10 +45,14 @@ import com.wanderwildwood.kirinuki.db.room.ID_UNSET
 import com.wanderwildwood.kirinuki.db.room.PODCASTS_EXPANDED_KEY
 import com.wanderwildwood.kirinuki.model.FeedUnreadCount
 import com.wanderwildwood.kirinuki.ui.compose.components.BarIcon
+import com.wanderwildwood.kirinuki.ui.compose.components.CreateBarButton
+import com.wanderwildwood.kirinuki.ui.compose.theme.EInkSheet
 import com.wanderwildwood.kirinuki.ui.compose.theme.Icons
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
+import com.wanderwildwood.kirinuki.ui.compose.theme.SheetButton
+import com.wanderwildwood.kirinuki.ui.compose.theme.SheetCancel
 
 /**
  * The feeds, and above them the rows that are not feeds: everything, what was kept, and the
@@ -68,13 +76,34 @@ fun FeedsScreen(
     val expandedTags by viewModel.expandedTags.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     val pull = rememberPull(viewModel::refresh, viewModel.syncOutcome, viewModel.syncRunning)
+    var menuOpen by remember { mutableStateOf(false) }
+
+    if (menuOpen) {
+        EInkSheet(onDismiss = { menuOpen = false }, title = stringResource(R.string.menu_list)) {
+            SheetButton(
+                label = stringResource(R.string.sync),
+                onClick = {
+                    menuOpen = false
+                    pull.pull()
+                },
+            )
+            SheetButton(
+                label = stringResource(R.string.action_settings),
+                onClick = {
+                    menuOpen = false
+                    onSettings()
+                },
+            )
+            SheetCancel(label = stringResource(R.string.cancel), onClick = { menuOpen = false })
+        }
+    }
 
     Scaffold(
         modifier = modifier,
         topBar = {
             TopAppBarMMD(
                 title = {
-                    TextMMD(
+                    BarTitle(
                         text =
                             when {
                                 syncing -> stringResource(R.string.syncing)
@@ -83,22 +112,17 @@ fun FeedsScreen(
                     )
                 },
                 actions = {
-                    // Ahead of the two that were already here, so nothing moved out from
-                    // under a thumb that had learnt where it was.
+                    // As the Kompakt's own apps lay out a bar: the rarer actions behind ⋮, and
+                    // the screen's one create action as the black "+" at the right. A swipe
+                    // down at the top of the list still syncs.
                     BarIcon(
-                        icon = Icons.Refresh,
-                        contentDescription = stringResource(R.string.sync),
-                        onClick = { pull.pull() },
+                        icon = Icons.More,
+                        contentDescription = stringResource(R.string.more_actions),
+                        onClick = { menuOpen = true },
                     )
-                    BarIcon(
-                        icon = Icons.Plus,
+                    CreateBarButton(
                         contentDescription = stringResource(R.string.add_feed),
                         onClick = onAddFeed,
-                    )
-                    BarIcon(
-                        icon = Icons.Settings,
-                        contentDescription = stringResource(R.string.action_settings),
-                        onClick = onSettings,
                     )
                 },
             )
@@ -244,7 +268,7 @@ private fun FeedRow(
             // The reading list, All feeds and Saved articles are not feeds. They sat in the
             // same column drawn the same way, so they read as subscriptions. Weight separates
             // the kinds without a second type size or a row of its own.
-            fontWeight = if (onEdit == null && !isTag) FontWeight.Bold else FontWeight.Normal,
+            fontWeight = if (onEdit == null && !isTag) FontWeight.Black else FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),

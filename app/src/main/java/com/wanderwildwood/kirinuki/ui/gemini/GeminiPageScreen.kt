@@ -1,6 +1,7 @@
 package com.wanderwildwood.kirinuki.ui.gemini
 
 import com.wanderwildwood.kirinuki.ui.compose.utils.textActions
+import com.wanderwildwood.kirinuki.ui.compose.components.BarTitle
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,7 +61,7 @@ fun GeminiPageScreen(
         topBar = {
             TopAppBarMMD(
                 title = {
-                    TextMMD(
+                    BarTitle(
                         text = hostOf(url),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

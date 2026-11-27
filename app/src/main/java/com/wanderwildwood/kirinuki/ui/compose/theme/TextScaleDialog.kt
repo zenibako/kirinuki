@@ -2,12 +2,17 @@ package com.wanderwildwood.kirinuki.ui.compose.theme
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mudita.mmd.components.buttons.OutlinedButtonMMD
 import com.mudita.mmd.components.text.TextMMD
 import com.wanderwildwood.kirinuki.R
 
@@ -41,9 +46,27 @@ fun TextScaleDialog(
             )
             // The same bounds as the settings row, so the two cannot disagree about what
             // the scale is allowed to be.
-            HouseButton("−", { onScale((scale - 0.1f).coerceAtLeast(0.5f)) })
-            HouseButton("+", { onScale((scale + 0.1f).coerceAtMost(3.0f)) })
+            StepButton("−", { onScale((scale - 0.1f).coerceAtLeast(0.5f)) })
+            StepButton("+", { onScale((scale + 0.1f).coerceAtMost(3.0f)) })
         }
         SheetCancel(label = stringResource(R.string.done), onClick = onDismiss)
+    }
+}
+
+/**
+ * A − or + for the stepper: outlined like the sheet's other buttons, 56 dp square, with the
+ * sign at 28 sp Black so it reads at arm's length rather than as a speck in the box.
+ */
+@Composable
+private fun StepButton(
+    sign: String,
+    onClick: () -> Unit,
+) {
+    OutlinedButtonMMD(
+        onClick = onClick,
+        modifier = Modifier.size(56.dp),
+        contentPadding = PaddingValues(0.dp),
+    ) {
+        TextMMD(text = sign, fontSize = 28.sp, lineHeight = 28.sp, fontWeight = FontWeight.Black)
     }
 }

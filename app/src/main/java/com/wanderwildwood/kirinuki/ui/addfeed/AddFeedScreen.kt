@@ -40,6 +40,7 @@ import com.mudita.mmd.components.text.TextMMD
 import com.mudita.mmd.components.text_field.TextFieldMMD
 import com.mudita.mmd.components.top_app_bar.TopAppBarMMD
 import com.wanderwildwood.kirinuki.R
+import com.wanderwildwood.kirinuki.ui.compose.components.BarTitle
 import com.wanderwildwood.kirinuki.db.room.ID_UNSET
 import com.wanderwildwood.kirinuki.db.room.isSavedPages
 import com.wanderwildwood.kirinuki.podcast.isLocalFolder
@@ -179,7 +180,7 @@ fun AddFeedScreen(
         topBar = {
             TopAppBarMMD(
                 title = {
-                    TextMMD(
+                    BarTitle(
                         text =
                             stringResource(
                                 if (editing) R.string.edit_feed else R.string.add_feed,
