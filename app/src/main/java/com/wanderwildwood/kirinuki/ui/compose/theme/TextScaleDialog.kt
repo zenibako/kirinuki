@@ -10,7 +10,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.mudita.mmd.components.text.TextMMD
 import com.wanderwildwood.kirinuki.R
-import com.wanderwildwood.kirinuki.ui.compose.components.BarAction
 
 /**
  * The text scale, asked for from the place the text is.
@@ -42,8 +41,8 @@ fun TextScaleDialog(
             )
             // The same bounds as the settings row, so the two cannot disagree about what
             // the scale is allowed to be.
-            BarAction("−", { onScale((scale - 0.1f).coerceAtLeast(0.5f)) })
-            BarAction("+", { onScale((scale + 0.1f).coerceAtMost(3.0f)) })
+            HouseButton("−", { onScale((scale - 0.1f).coerceAtLeast(0.5f)) })
+            HouseButton("+", { onScale((scale + 0.1f).coerceAtMost(3.0f)) })
         }
         SheetCancel(label = stringResource(R.string.done), onClick = onDismiss)
     }
