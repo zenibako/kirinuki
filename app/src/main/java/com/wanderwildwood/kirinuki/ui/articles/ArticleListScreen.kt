@@ -31,7 +31,7 @@ import com.wanderwildwood.kirinuki.ui.PagedColumn
 import com.wanderwildwood.kirinuki.ui.pulledWords
 import com.wanderwildwood.kirinuki.ui.rememberPull
 import com.mudita.mmd.components.text.TextMMD
-import com.mudita.mmd.components.top_app_bar.TopAppBarMMD
+import com.wanderwildwood.kirinuki.ui.compose.components.HouseTopBar
 import com.wanderwildwood.kirinuki.R
 import com.wanderwildwood.kirinuki.archmodel.FeedType
 import com.wanderwildwood.kirinuki.db.room.ID_UNSET
@@ -105,7 +105,7 @@ fun ArticleListScreen(
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBarMMD(
+            HouseTopBar(
                 title = {
                     BarTitle(text = title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 },
@@ -158,9 +158,9 @@ fun ArticleListScreen(
                         TextMMD(
                             text = line,
                             style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                         )
-                        DottedRule(start = 20.dp)
+                        DottedRule(start = 16.dp)
                     }
         Box(Modifier.weight(1f)) {
             PagedColumn(

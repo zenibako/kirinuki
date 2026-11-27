@@ -41,7 +41,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.mudita.mmd.components.text.TextMMD
-import com.mudita.mmd.components.top_app_bar.TopAppBarMMD
+import com.wanderwildwood.kirinuki.ui.compose.components.HouseTopBar
 import com.wanderwildwood.kirinuki.R
 import com.wanderwildwood.kirinuki.ui.compose.components.BarTitle
 import com.wanderwildwood.kirinuki.net.scannedAddress
@@ -85,7 +85,7 @@ fun QrScanScreen(
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBarMMD(
+            HouseTopBar(
                 title = { BarTitle(text = stringResource(R.string.qr_scan_title)) },
                 navigationIcon = {
                     BarIcon(
