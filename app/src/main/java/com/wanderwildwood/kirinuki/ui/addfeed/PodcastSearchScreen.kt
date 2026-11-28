@@ -26,7 +26,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mudita.mmd.components.text.TextMMD
 import com.mudita.mmd.components.text_field.TextFieldMMD
-import com.mudita.mmd.components.top_app_bar.TopAppBarMMD
+import com.wanderwildwood.kirinuki.ui.compose.components.HouseTopBar
+import com.wanderwildwood.kirinuki.ui.compose.components.BarTitle
 import com.wanderwildwood.kirinuki.R
 import com.wanderwildwood.kirinuki.podcast.FoundPodcast
 import com.wanderwildwood.kirinuki.ui.PagedColumn
@@ -71,8 +72,8 @@ fun PodcastSearchScreen(
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBarMMD(
-                title = { TextMMD(text = stringResource(R.string.find_podcast)) },
+            HouseTopBar(
+                title = { BarTitle(text = stringResource(R.string.find_podcast)) },
                 navigationIcon = {
                     BarIcon(
                         icon = Icons.Back,
