@@ -3,6 +3,8 @@ package com.wanderwildwood.kirinuki.ui.compose.theme
 import android.view.Gravity
 import android.view.WindowManager
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +53,8 @@ fun EInkSheet(
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         val view = LocalView.current
+        // Dark mode inverts each registered window; a sheet is a window of its own.
+        DarkWindow()
         SideEffect {
             (view.parent as? DialogWindowProvider)?.window?.let { window ->
                 window.setDimAmount(0f)
@@ -74,6 +78,9 @@ fun EInkSheet(
                 modifier =
                     Modifier
                         .fillMaxWidth()
+                        // Sideways, a long menu can be taller than the screen: it scrolls
+                        // rather than losing its last buttons (Cancel among them) off the foot.
+                        .verticalScroll(rememberScrollState())
                         .padding(horizontal = 12.dp)
                         .padding(top = 16.dp, bottom = 16.dp),
             ) {
