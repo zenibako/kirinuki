@@ -28,8 +28,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mudita.mmd.components.text.TextMMD
 import com.mudita.mmd.components.text_field.TextFieldMMD
-import com.mudita.mmd.components.top_app_bar.TopAppBarMMD
+import com.wanderwildwood.kirinuki.ui.compose.components.HouseTopBar
 import com.wanderwildwood.kirinuki.R
+import com.wanderwildwood.kirinuki.ui.compose.components.BarTitle
 import com.wanderwildwood.kirinuki.sync.ServerCheck
 import com.wanderwildwood.kirinuki.sync.ServerKind
 import com.wanderwildwood.kirinuki.sync.ServerProblem
@@ -84,8 +85,8 @@ fun ServerSyncScreen(
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBarMMD(
-                title = { TextMMD(text = stringResource(R.string.server_sync_title)) },
+            HouseTopBar(
+                title = { BarTitle(text = stringResource(R.string.server_sync_title)) },
                 navigationIcon = {
                     BarIcon(
                         icon = Icons.Back,

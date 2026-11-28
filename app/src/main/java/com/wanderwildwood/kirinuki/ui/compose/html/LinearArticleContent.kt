@@ -486,7 +486,8 @@ fun LinearBlockQuoteContent(
     Surface(
         color = MaterialTheme.colorScheme.surface,
         shape = MaterialTheme.shapes.medium,
-        tonalElevation = 2.dp,
+        // Flat: no tint and no lift, which on this panel would only be a grey wash.
+        tonalElevation = 0.dp,
         modifier =
             modifier
                 .padding(start = 8.dp),

@@ -14,6 +14,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -23,17 +26,21 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.wanderwildwood.kirinuki.ui.compose.components.DottedRule
+import com.wanderwildwood.kirinuki.ui.compose.components.BarTitle
 import com.wanderwildwood.kirinuki.ui.PagedColumn
 import com.wanderwildwood.kirinuki.ui.pulledWords
 import com.wanderwildwood.kirinuki.ui.rememberPull
 import com.mudita.mmd.components.text.TextMMD
-import com.mudita.mmd.components.top_app_bar.TopAppBarMMD
+import com.wanderwildwood.kirinuki.ui.compose.components.HouseTopBar
 import com.wanderwildwood.kirinuki.R
 import com.wanderwildwood.kirinuki.archmodel.FeedType
 import com.wanderwildwood.kirinuki.db.room.ID_UNSET
 import com.wanderwildwood.kirinuki.model.FeedListItem
 import com.wanderwildwood.kirinuki.ui.compose.components.BarIcon
+import com.wanderwildwood.kirinuki.ui.compose.theme.EInkSheet
 import com.wanderwildwood.kirinuki.ui.compose.theme.Icons
+import com.wanderwildwood.kirinuki.ui.compose.theme.SheetButton
+import com.wanderwildwood.kirinuki.ui.compose.theme.SheetCancel
 
 /**
  * The cuttings in one feed. Title, where it came from, when -- and nothing else:
@@ -55,6 +62,30 @@ fun ArticleListScreen(
     val pull = rememberPull(viewModel::refresh, viewModel.syncOutcome, viewModel.syncRunning)
     val isPodcastList by viewModel.isPodcastList.collectAsStateWithLifecycle(initialValue = false)
     val unplayedOnly by viewModel.unplayedOnly.collectAsStateWithLifecycle()
+    var menuOpen by remember { mutableStateOf(false) }
+
+    if (menuOpen) {
+        EInkSheet(onDismiss = { menuOpen = false }, title = stringResource(R.string.menu_list)) {
+            SheetButton(
+                label = stringResource(if (isPodcastList) R.string.mark_all_as_played else R.string.mark_all_as_read),
+                onClick = {
+                    menuOpen = false
+                    viewModel.markAllAsRead()
+                },
+            )
+            // Only where there are episodes: a reading list has nothing to play.
+            if (isPodcastList) {
+                SheetButton(
+                    label = stringResource(if (unplayedOnly) R.string.show_played_episodes else R.string.show_only_unplayed),
+                    onClick = {
+                        menuOpen = false
+                        viewModel.toggleUnplayedOnly()
+                    },
+                )
+            }
+            SheetCancel(label = stringResource(R.string.cancel), onClick = { menuOpen = false })
+        }
+    }
 
     // One feed open: the bar above the list already says whose these are, and the name
     // under every title is that same word again, once per row. A tag and the two lists
@@ -74,9 +105,9 @@ fun ArticleListScreen(
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBarMMD(
+            HouseTopBar(
                 title = {
-                    TextMMD(text = title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    BarTitle(text = title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 },
                 navigationIcon = {
                     BarIcon(
@@ -86,27 +117,17 @@ fun ArticleListScreen(
                     )
                 },
                 actions = {
-                    // Only where there are episodes: a reading list has nothing to play.
-                    if (isPodcastList) {
-                        BarIcon(
-                            icon = if (unplayedOnly) Icons.FilterOn else Icons.FilterOff,
-                            contentDescription =
-                                stringResource(
-                                    if (unplayedOnly) R.string.show_played_episodes else R.string.show_only_unplayed,
-                                ),
-                            onClick = { viewModel.toggleUnplayedOnly() },
-                        )
-                    }
-                    BarIcon(
-                        icon = Icons.DoneAll,
-                        contentDescription =
-                            stringResource(if (isPodcastList) R.string.mark_all_as_played else R.string.mark_all_as_read),
-                        onClick = { viewModel.markAllAsRead() },
-                    )
                     BarIcon(
                         icon = Icons.Refresh,
                         contentDescription = stringResource(R.string.sync),
                         onClick = { pull.pull() },
+                    )
+                    // Mark all and the podcast filter are in the ⋮ sheet, as the Kompakt's own
+                    // apps keep their menus, and the bar keeps its width for the feed's name.
+                    BarIcon(
+                        icon = Icons.More,
+                        contentDescription = stringResource(R.string.more_actions),
+                        onClick = { menuOpen = true },
                     )
                 },
             )
@@ -137,9 +158,9 @@ fun ArticleListScreen(
                         TextMMD(
                             text = line,
                             style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                         )
-                        DottedRule(start = 20.dp)
+                        DottedRule(start = 16.dp)
                     }
         Box(Modifier.weight(1f)) {
             PagedColumn(
@@ -189,20 +210,54 @@ private fun ArticleRow(
     ) {
         TextMMD(
             text = item.title,
-            fontWeight = if (item.unread) FontWeight.Bold else FontWeight.Normal,
+            fontWeight = if (item.unread) FontWeight.Black else FontWeight.Normal,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // One line, joined with " · ": where from, when, how long. The feed's name gives way
+        // first when the line is too long; the date and length are short and always whole.
+        val length = readingTime(item.wordCount)
+        val tail = listOfNotNull(item.pubDate.ifBlank { null }, length).joinToString(SEPARATOR)
+        // 18 sp, a step under the title, as the stock lists set times and captions.
+        val meta = MaterialTheme.typography.bodyMedium
+        Row {
             if (showFeedName) {
                 TextMMD(
                     text = item.feedTitle,
+                    style = meta,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
+                if (tail.isNotEmpty()) TextMMD(text = SEPARATOR, style = meta, maxLines = 1)
             }
-            TextMMD(text = item.pubDate, maxLines = 1)
+            if (tail.isNotEmpty()) TextMMD(text = tail, style = meta, maxLines = 1)
         }
+    }
+}
+
+/** Words a minute, read on paper at an ordinary pace. */
+private const val WORDS_PER_MINUTE = 230
+
+/**
+ * How many minutes [words] take to read, or null when there is too little to say: under a
+ * hundred words is a feed's teaser more often than an article, and "1 min" for a paragraph
+ * that leads to a whole page would mislead. Rounded up, so a short read never shows as nothing.
+ */
+internal fun readingMinutes(words: Int): Int? =
+    if (words < 100) null else (words + WORDS_PER_MINUTE - 1) / WORDS_PER_MINUTE
+
+private const val SEPARATOR = " · "
+
+/** [readingMinutes] in one-letter units: "6m", "1h", "1h 20m"; null when there is too little to say. */
+@Composable
+private fun readingTime(words: Int): String? {
+    val minutes = readingMinutes(words) ?: return null
+    val hours = minutes / 60
+    val rest = minutes % 60
+    return when {
+        hours == 0 -> stringResource(R.string.reading_minutes, minutes.toString())
+        rest == 0 -> stringResource(R.string.reading_hours, hours.toString())
+        else -> stringResource(R.string.reading_hours_minutes, hours.toString(), rest.toString())
     }
 }

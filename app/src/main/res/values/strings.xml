@@ -615,6 +615,14 @@
   <string name="qr_show_link_hint">Scan this with a computer or another phone to open the story there.</string>
   <string name="qr_too_long">This address is too long to fit in a QR code.</string>
   <string name="qr_close">Close</string>
+  <string name="done">Done</string>
+  <string name="more_actions">More</string>
+  <string name="menu_article">Article</string>
+  <string name="menu_list">Menu</string>
+  <!-- How long an article takes to read, in the list under its title: one letter a unit, to keep the line short. -->
+  <string name="reading_minutes">%1$sm</string>
+  <string name="reading_hours">%1$sh</string>
+  <string name="reading_hours_minutes">%1$sh %2$sm</string>
   <string name="add_feed_looking">Looking for the site\'s feed…</string>
   <!-- On Add feed, once a shared, scanned or typed address has been fetched -->
   <string name="looked_feed">This is a feed.</string>

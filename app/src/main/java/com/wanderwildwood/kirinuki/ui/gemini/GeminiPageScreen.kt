@@ -1,6 +1,7 @@
 package com.wanderwildwood.kirinuki.ui.gemini
 
 import com.wanderwildwood.kirinuki.ui.compose.utils.textActions
+import com.wanderwildwood.kirinuki.ui.compose.components.BarTitle
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,7 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wanderwildwood.kirinuki.ui.ReaderColumn
 import com.mudita.mmd.components.text.TextMMD
-import com.mudita.mmd.components.top_app_bar.TopAppBarMMD
+import com.wanderwildwood.kirinuki.ui.compose.components.HouseTopBar
 import com.wanderwildwood.kirinuki.R
 import com.wanderwildwood.kirinuki.net.isSmolnetUrl
 import com.wanderwildwood.kirinuki.ui.compose.components.BarIcon
@@ -58,9 +59,9 @@ fun GeminiPageScreen(
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBarMMD(
+            HouseTopBar(
                 title = {
-                    TextMMD(
+                    BarTitle(
                         text = hostOf(url),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
