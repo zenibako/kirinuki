@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.mudita.mmd.components.text.TextMMD
 import com.wanderwildwood.kirinuki.R
 import com.wanderwildwood.kirinuki.ui.compose.theme.EInkSheet
-import com.wanderwildwood.kirinuki.ui.compose.theme.HouseButton
+import com.wanderwildwood.kirinuki.ui.compose.theme.SheetCancel
 import com.wanderwildwood.kirinuki.ui.compose.theme.keepColors
 
 /**
@@ -92,11 +92,6 @@ fun QrLinkDialog(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        HouseButton(
-            label = stringResource(R.string.qr_close),
-            onClick = onDismiss,
-            modifier = Modifier.fillMaxWidth(),
-            on = true,
-        )
+        SheetCancel(label = stringResource(R.string.qr_close), onClick = onDismiss)
     }
 }

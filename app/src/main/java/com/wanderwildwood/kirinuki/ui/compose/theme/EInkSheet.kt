@@ -7,6 +7,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +31,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import com.mudita.mmd.components.buttons.ButtonMMD
+import com.mudita.mmd.components.buttons.OutlinedButtonMMD
 import com.mudita.mmd.components.text.TextMMD
 import com.wanderwildwood.kirinuki.ui.LocalListBleed
 
@@ -105,7 +109,11 @@ fun EInkSheet(
 /** The gap between a sheet's stacked buttons. */
 internal val SHEET_GAP = 16.dp
 
-/** One action in a sheet: a full-width outlined 48 dp button, its words centred. */
+/**
+ * One action in a sheet: a full-width 48 dp button, outlined (or filled when [on]), its words
+ * centred in 21 sp Lato Black as the stock sheets set them. Drawn here rather than through
+ * HouseButton, whose 16 sp Medium words are the shared house size for buttons elsewhere.
+ */
 @Composable
 fun SheetButton(
     label: String,
@@ -113,13 +121,24 @@ fun SheetButton(
     modifier: Modifier = Modifier,
     on: Boolean = false,
 ) {
-    HouseButton(
-        label = label,
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
-        on = on,
-        maxLines = 2,
-    )
+    val m = modifier.fillMaxWidth().heightIn(min = 48.dp)
+    val pad = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+    val words: @Composable RowScope.() -> Unit = {
+        TextMMD(
+            text = label,
+            fontSize = 21.sp,
+            lineHeight = 25.sp,
+            fontWeight = FontWeight.Black,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+    if (on) {
+        ButtonMMD(onClick = onClick, modifier = m, contentPadding = pad, content = words)
+    } else {
+        OutlinedButtonMMD(onClick = onClick, modifier = m, contentPadding = pad, content = words)
+    }
 }
 
 /** The foot of a menu sheet: a filled black Cancel (outlined in a confirm sheet, [filled] false). */
