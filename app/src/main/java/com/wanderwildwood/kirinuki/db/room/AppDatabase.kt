@@ -44,6 +44,12 @@ const val ID_READING: Long = -40
  */
 const val PODCAST_FEED_IDS = "SELECT DISTINCT feed_id FROM feed_items WHERE enclosure_type LIKE 'audio/%'"
 
+/**
+ * [PODCAST_FEED_IDS], or no feeds at all when podcasts are turned off in Settings: then a feed
+ * with sound files is an ordinary feed, in its folder or under Reading. Needs a `:podcastsOn`.
+ */
+const val PODCAST_FEED_IDS_IF_ON = "$PODCAST_FEED_IDS AND :podcastsOn"
+
 /** Stands in [expandedTags] for the Podcasts row's own +, beside the real tags. */
 const val PODCASTS_EXPANDED_KEY = ":podcasts:"
 

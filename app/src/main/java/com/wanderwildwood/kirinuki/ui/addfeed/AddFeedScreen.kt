@@ -101,6 +101,7 @@ fun AddFeedScreen(
     var finding by rememberSaveable { mutableStateOf(false) }
     val podcastSearch by viewModel.podcastSearch.collectAsStateWithLifecycle()
     val looked by viewModel.looked.collectAsStateWithLifecycle()
+    val podcastsOn by viewModel.podcastsOn.collectAsStateWithLifecycle()
     // Only while it is still about the address in the box: an edit leaves it behind.
     val look = looked?.takeIf { it.address == addressKey(url) }?.look
 
@@ -239,26 +240,30 @@ fun AddFeedScreen(
                 // on a computer, and a QR code made there is the short way across.
                 if (!editing) {
                     // By name, for someone who knows the show but not where its feed is.
-                    HouseButton(
-                        label = stringResource(R.string.find_podcast),
-                        onClick = { finding = true },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    if (podcastsOn) {
+                        HouseButton(
+                            label = stringResource(R.string.find_podcast),
+                            onClick = { finding = true },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     HouseButton(
                         label = stringResource(R.string.qr_scan),
                         onClick = { scanning = true },
                         modifier = Modifier.fillMaxWidth(),
                     )
                     // Sound files already on the phone, for someone with no feed to give.
-                    HouseButton(
-                        label = stringResource(R.string.add_audio_folder),
-                        onClick = { pickFolder.launch(null) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    TextMMD(
-                        text = stringResource(R.string.add_audio_folder_detail),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+                    if (podcastsOn) {
+                        HouseButton(
+                            label = stringResource(R.string.add_audio_folder),
+                            onClick = { pickFolder.launch(null) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        TextMMD(
+                            text = stringResource(R.string.add_audio_folder_detail),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                 }
                 // What the address turned out to be, said where it was given, with reading the
                 // page on offer beside whatever was found -- rather than guessed at silently.

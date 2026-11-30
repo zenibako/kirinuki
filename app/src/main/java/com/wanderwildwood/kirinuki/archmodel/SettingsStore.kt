@@ -273,6 +273,17 @@ class SettingsStore(
         sp.edit().putString(PREF_EPISODE_BUTTONS, value.name.lowercase()).apply()
     }
 
+    // Off, the app keeps no podcasts: a feed with sound files is read like any other, with
+    // no Podcasts row, no player and no episode settings. For a phone whose listening is done
+    // in another app, and whose feeds put a recording beside a written post.
+    private val _showPodcasts = MutableStateFlow(sp.getBoolean(PREF_SHOW_PODCASTS, true))
+    val showPodcasts = _showPodcasts.asStateFlow()
+
+    fun setShowPodcasts(value: Boolean) {
+        _showPodcasts.value = value
+        sp.edit().putBoolean(PREF_SHOW_PODCASTS, value).apply()
+    }
+
     // Podcasts have their own row whatever this says. On, All feeds is everything together.
     private val _podcastsInAllFeeds = MutableStateFlow(sp.getBoolean(PREF_PODCASTS_IN_ALL_FEEDS, false))
     val podcastsInAllFeeds = _podcastsInAllFeeds.asStateFlow()
@@ -722,6 +733,7 @@ const val PREF_SYNC_ONLY_WIFI = "pref_sync_only_wifi"
 const val PREF_EPISODES_ONLY_WIFI = "pref_episodes_only_wifi"
 const val PREF_EPISODE_BUTTONS = "pref_episode_buttons"
 const val PREF_PODCASTS_IN_ALL_FEEDS = "pref_podcasts_in_all_feeds"
+const val PREF_SHOW_PODCASTS = "pref_show_podcasts"
 const val PREF_PODCASTS_UNPLAYED_ONLY = "pref_podcasts_unplayed_only"
 const val PREF_TURN_WITH_PHONE = "pref_turn_with_phone"
 const val PREF_SYNC_FREQ = "pref_sync_freq"
@@ -822,6 +834,7 @@ enum class UserSettings(
     SETTING_SYNC_ONLY_WIFI(key = PREF_SYNC_ONLY_WIFI),
     SETTING_EPISODES_ONLY_WIFI(key = PREF_EPISODES_ONLY_WIFI),
     SETTING_PODCASTS_IN_ALL_FEEDS(key = PREF_PODCASTS_IN_ALL_FEEDS),
+    SETTING_SHOW_PODCASTS(key = PREF_SHOW_PODCASTS),
     SETTING_PODCASTS_UNPLAYED_ONLY(key = PREF_PODCASTS_UNPLAYED_ONLY),
     SETTING_SYNC_FREQ(key = PREF_SYNC_FREQ),
     SETTING_SYNC_ON_RESUME(key = PREF_SYNC_ON_RESUME),
