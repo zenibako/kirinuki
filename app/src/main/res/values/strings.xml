@@ -522,7 +522,7 @@
   <string name="episode_buttons_skip_summary">A press skips %1$d seconds ahead or %2$d back. A long press, where the headphones send one, goes to the next episode or back to the start.</string>
   <string name="episode_buttons_episodes_summary">A press goes to the next episode of the show, or back to the start of this one. A long press, where the headphones send one, skips %1$d seconds ahead or %2$d back.</string>
   <string name="show_podcasts">Podcasts</string>
-  <string name="show_podcasts_summary">Off, a feed with sound files is read like any other: no Podcasts row and no player, and its posts sit in their folders.</string>
+  <string name="show_podcasts_summary">When enabled, posts with audio files have media controls attached and are available in the Podcasts section.</string>
   <string name="podcasts_in_all_feeds">Show podcasts in All feeds</string>
   <string name="turn_with_phone">Turn with the phone</string>
   <string name="turn_with_phone_summary">Articles and capsules turn sideways when the phone does. Everything else stays upright.</string>
