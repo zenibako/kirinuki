@@ -9,6 +9,8 @@ import androidx.annotation.StringRes
 import com.wanderwildwood.kirinuki.R
 import com.wanderwildwood.kirinuki.background.schedulePeriodicRssSync
 import com.wanderwildwood.kirinuki.db.room.BlocklistDao
+import com.wanderwildwood.kirinuki.db.room.ID_ALL_FEEDS
+import com.wanderwildwood.kirinuki.db.room.ID_PODCASTS
 import com.wanderwildwood.kirinuki.db.room.ID_UNSET
 import com.wanderwildwood.kirinuki.model.DownloadedArticles
 import com.wanderwildwood.kirinuki.model.FeedListFilter
@@ -279,9 +281,12 @@ class SettingsStore(
     private val _showPodcasts = MutableStateFlow(sp.getBoolean(PREF_SHOW_PODCASTS, true))
     val showPodcasts = _showPodcasts.asStateFlow()
 
+    // Off, a Podcasts list left open goes back to All feeds, not to a row that is gone. Here
+    // rather than in the screen, so a backup restored with podcasts off does the same.
     fun setShowPodcasts(value: Boolean) {
         _showPodcasts.value = value
         sp.edit().putBoolean(PREF_SHOW_PODCASTS, value).apply()
+        if (!value && currentFeedAndTag.value.first == ID_PODCASTS) setCurrentFeedAndTag(ID_ALL_FEEDS, "")
     }
 
     // Podcasts have their own row whatever this says. On, All feeds is everything together.

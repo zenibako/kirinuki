@@ -717,11 +717,7 @@ class Repository(
 
     val showPodcasts: StateFlow<Boolean> = settingsStore.showPodcasts
 
-    /** Off, leave a podcast list that is open, so the feeds come back on All feeds, not on a row that is gone. */
-    fun setShowPodcasts(value: Boolean) {
-        settingsStore.setShowPodcasts(value)
-        if (!value && currentFeedAndTag.value.first == ID_PODCASTS) setCurrentFeedAndTag(ID_ALL_FEEDS, "")
-    }
+    fun setShowPodcasts(value: Boolean) = settingsStore.setShowPodcasts(value)
 
     val podcastsInAllFeeds: StateFlow<Boolean> = settingsStore.podcastsInAllFeeds
 
