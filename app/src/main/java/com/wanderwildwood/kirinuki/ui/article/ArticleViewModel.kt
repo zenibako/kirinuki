@@ -228,7 +228,8 @@ class ArticleViewModel(
     /** Off in Settings, a post with a sound file is read like any other, with no player. */
     val podcastsOn: StateFlow<Boolean> = repository.showPodcasts
 
-    private val Article.isEpisode: Boolean get() = podcastsOn.value && enclosure.isAudio
+    // From the repository, not [podcastsOn]: init, above, reads it before that is set.
+    private val Article.isEpisode: Boolean get() = repository.showPodcasts.value && enclosure.isAudio
 
     fun setTextScale(value: Float) = repository.setTextScale(value)
 
