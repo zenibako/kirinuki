@@ -72,6 +72,7 @@ class FeedStore(
     fun getPagedNavDrawerItems(
         expandedTags: Set<String>,
         includePodcasts: Boolean,
+        podcastsOn: Boolean,
     ): Flow<PagingData<FeedUnreadCount>> =
         Pager(
             config =
@@ -82,7 +83,7 @@ class FeedStore(
                     jumpThreshold = 50,
                 ),
         ) {
-            feedDao.getPagedNavDrawerItems(expandedTags, includePodcasts)
+            feedDao.getPagedNavDrawerItems(expandedTags, includePodcasts, podcastsOn)
         }.flow
 
     fun getFeedTitles(

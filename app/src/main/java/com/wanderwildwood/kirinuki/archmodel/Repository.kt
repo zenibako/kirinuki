@@ -92,7 +92,7 @@ class Repository(
         search = "",
         // Read once rather than followed: the count is asked for afresh each time a list
         // opens, which is the only place the setting can have changed since.
-        includePodcasts = settingsStore.podcastsInAllFeeds.value,
+        includePodcasts = episodesInAllFeedsNow(),
     )
 
     fun setCurrentFeedAndTag(
@@ -391,9 +391,9 @@ class Repository(
                 filter = feedListFilter,
                 search = search,
             )
-        }.combine(settingsStore.podcastsInAllFeeds) { args, includePodcasts ->
+        }.combine(episodesInAllFeeds()) { args, includePodcasts ->
             args.copy(includePodcasts = includePodcasts)
-        }.combine(settingsStore.podcastsUnplayedOnly) { args, unplayedOnly ->
+        }.combine(unplayedOnly()) { args, unplayedOnly ->
             args.copy(unplayedOnly = unplayedOnly)
         }.flatMapLatest {
             feedItemStore.getPagedFeedItemsRaw(
@@ -429,9 +429,9 @@ class Repository(
                 filter = feedListFilter,
                 search = search,
             )
-        }.combine(settingsStore.podcastsInAllFeeds) { args, includePodcasts ->
+        }.combine(episodesInAllFeeds()) { args, includePodcasts ->
             args.copy(includePodcasts = includePodcasts)
-        }.combine(settingsStore.podcastsUnplayedOnly) { args, unplayedOnly ->
+        }.combine(unplayedOnly()) { args, unplayedOnly ->
             args.copy(unplayedOnly = unplayedOnly)
         }.flatMapLatest {
             feedItemStore.getFeedItemCountRaw(
@@ -541,7 +541,7 @@ class Repository(
      */
     suspend fun markAsOpened(itemId: Long) {
         val item = feedItemStore.loadFeedItemWithFeed(itemId) ?: return
-        if (!Article(item).enclosure.isAudio) markAsReadAndNotified(itemId)
+        if (!settingsStore.showPodcasts.value || !Article(item).enclosure.isAudio) markAsReadAndNotified(itemId)
     }
 
     /** Played or not, by hand. The same read time an article has, so counts and lists agree. */
@@ -559,8 +559,10 @@ class Repository(
     /** The Podcasts row, or one podcast: the lists where "only unplayed" means something. */
     @OptIn(ExperimentalCoroutinesApi::class)
     val currentListIsPodcasts: Flow<Boolean> =
-        currentFeedAndTag.flatMapLatest { (feedId, _) ->
+        combine(currentFeedAndTag, settingsStore.showPodcasts) { feedAndTag, on -> feedAndTag to on }.flatMapLatest { (feedAndTag, on) ->
+            val (feedId, _) = feedAndTag
             when {
+                !on -> flowOf(false)
                 feedId == ID_PODCASTS -> flowOf(true)
                 feedId > ID_UNSET -> feedItemStore.isPodcastFeed(feedId)
                 else -> flowOf(false)
@@ -648,7 +650,7 @@ class Repository(
             tag.isNotBlank() -> feedItemStore.markAllAsReadInTag(tag)
             feedId == ID_PODCASTS -> feedItemStore.markAllPodcastsAsRead()
             feedId == ID_READING -> feedItemStore.markAllReadingAsRead()
-            else -> feedItemStore.markAllAsRead(includePodcasts = settingsStore.podcastsInAllFeeds.value)
+            else -> feedItemStore.markAllAsRead(includePodcasts = episodesInAllFeedsNow())
         }
         setMinReadTime(Instant.now())
     }
@@ -666,8 +668,8 @@ class Repository(
             minReadTime = minReadTime.value,
             descending = SortingOptions.NEWEST_FIRST != currentSorting.value,
             cursor = cursor,
-            includePodcasts = settingsStore.podcastsInAllFeeds.value,
-            unplayedOnly = settingsStore.podcastsUnplayedOnly.value,
+            includePodcasts = episodesInAllFeedsNow(),
+            unplayedOnly = unplayedOnlyNow(),
         )
     }
 
@@ -684,19 +686,38 @@ class Repository(
             minReadTime = minReadTime.value,
             descending = SortingOptions.NEWEST_FIRST == currentSorting.value,
             cursor = cursor,
-            includePodcasts = settingsStore.podcastsInAllFeeds.value,
-            unplayedOnly = settingsStore.podcastsUnplayedOnly.value,
+            includePodcasts = episodesInAllFeedsNow(),
+            unplayedOnly = unplayedOnlyNow(),
         )
     }
 
     val allTags: Flow<List<String>> = feedStore.allTags
 
     fun getPagedNavDrawerItems(): Flow<PagingData<FeedUnreadCount>> =
-        combine(expandedTags, settingsStore.podcastsInAllFeeds) { tags, includePodcasts ->
-            tags to includePodcasts
-        }.flatMapLatest { (tags, includePodcasts) ->
-            feedStore.getPagedNavDrawerItems(tags, includePodcasts)
+        combine(expandedTags, episodesInAllFeeds(), settingsStore.showPodcasts) { tags, includePodcasts, on ->
+            Triple(tags, includePodcasts, on)
+        }.flatMapLatest { (tags, includePodcasts, on) ->
+            feedStore.getPagedNavDrawerItems(tags, includePodcasts, on)
         }
+
+    /**
+     * Whether All feeds holds episodes: when asked for, and always once podcasts are off, as
+     * then there are no episodes, only posts.
+     */
+    private fun episodesInAllFeeds(): Flow<Boolean> =
+        combine(settingsStore.showPodcasts, settingsStore.podcastsInAllFeeds) { on, inAll -> !on || inAll }
+
+    private fun episodesInAllFeedsNow(): Boolean = !settingsStore.showPodcasts.value || settingsStore.podcastsInAllFeeds.value
+
+    /** "Only unplayed" is for podcasts; with them off, a feed shows its played posts as read. */
+    private fun unplayedOnly(): Flow<Boolean> =
+        combine(settingsStore.showPodcasts, settingsStore.podcastsUnplayedOnly) { on, unplayed -> on && unplayed }
+
+    private fun unplayedOnlyNow(): Boolean = settingsStore.showPodcasts.value && settingsStore.podcastsUnplayedOnly.value
+
+    val showPodcasts: StateFlow<Boolean> = settingsStore.showPodcasts
+
+    fun setShowPodcasts(value: Boolean) = settingsStore.setShowPodcasts(value)
 
     val podcastsInAllFeeds: StateFlow<Boolean> = settingsStore.podcastsInAllFeeds
 

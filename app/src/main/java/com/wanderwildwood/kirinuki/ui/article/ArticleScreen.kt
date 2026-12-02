@@ -88,6 +88,7 @@ fun ArticleScreen(
     val textScale by viewModel.textScale.collectAsStateWithLifecycle()
     val openTitleInBrowser by viewModel.openTitleInBrowser.collectAsStateWithLifecycle()
     val onlyOnWifi by viewModel.onlyOnWifi.collectAsStateWithLifecycle()
+    val podcastsOn by viewModel.podcastsOn.collectAsStateWithLifecycle()
     val episodeExtras by viewModel.episodeExtras.collectAsStateWithLifecycle()
     var scaleOpen by remember { mutableStateOf(false) }
     var qrOpen by remember { mutableStateOf(false) }
@@ -300,7 +301,7 @@ fun ArticleScreen(
             // Read aloud lives in the strip under the text, where an episode's player is, not in
             // the bar: the bar keeps its width for the feed's name. Not for an episode, which
             // has its own sound.
-            if (article != null && article?.enclosure?.isAudio != true) {
+            if (article != null && !(podcastsOn && article?.enclosure?.isAudio == true)) {
                 ReadAloudPanel(
                     compact = sideways,
                     open = readAloudOpen,
@@ -318,7 +319,7 @@ fun ArticleScreen(
             // A podcast episode: the text above is its show notes, and the sound is played
             // from here. Outside the page-turning edges, which cover the whole text.
             val current = article
-            if (current != null && current.enclosure.isAudio) {
+            if (current != null && podcastsOn && current.enclosure.isAudio) {
                 EpisodePanel(
                     episode =
                         Episode(
@@ -337,7 +338,7 @@ fun ArticleScreen(
 
     val menuArticle = article
     if (menuOpen && menuArticle != null) {
-        val isEpisode = menuArticle.enclosure.isAudio
+        val isEpisode = podcastsOn && menuArticle.enclosure.isAudio
         // Each press closes the sheet first: sheets chain, they never stack.
         fun pick(action: () -> Unit) {
             menuOpen = false

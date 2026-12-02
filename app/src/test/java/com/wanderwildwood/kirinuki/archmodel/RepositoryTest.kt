@@ -82,6 +82,7 @@ class RepositoryTest : DIAware {
         every { settingsStore.syncOnlyWhenCharging } returns MutableStateFlow(false)
         every { settingsStore.syncOnlyOnWifi } returns MutableStateFlow(false)
         every { settingsStore.podcastsInAllFeeds } returns MutableStateFlow(false)
+        every { settingsStore.showPodcasts } returns MutableStateFlow(true)
         every { settingsStore.podcastsUnplayedOnly } returns MutableStateFlow(false)
         every { settingsStore.turnWithPhone } returns MutableStateFlow(true)
         every { settingsStore.addedFeederNews } returns MutableStateFlow(true)

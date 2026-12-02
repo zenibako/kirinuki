@@ -150,7 +150,7 @@ interface FeedDao {
                 -- all items
                 select $ID_ALL_FEEDS as id, '' as display_title, '' as tag, '' as image_url, coalesce(sum(unread), 0) + (select count(*) from feed_items where feed_id is null and read_time is null and block_time is null) as unread_count, 0 as expanded, 0 as sort_section, 0 as sort_tag_or_feed
                 from feeds_with_items_for_nav_drawer
-                where :includePodcasts or feed_id not in ($PODCAST_FEED_IDS)
+                where :includePodcasts or feed_id not in ($PODCAST_FEED_IDS_IF_ON)
                 -- starred (kept)
                 union
                 select $ID_SAVED_ARTICLES as id, '' as display_title, '' as tag, '' as image_url, sum(bookmarked) as unread_count, 0 as expanded, 1 as sort_section, 0 as sort_tag_or_feed
@@ -161,33 +161,33 @@ interface FeedDao {
                 union
                 select $ID_PODCASTS as id, '' as display_title, '' as tag, '' as image_url, sum(unread) as unread_count, '$PODCASTS_EXPANDED_KEY' in (:expandedTags) as expanded, 1 as sort_section, 1 as sort_tag_or_feed
                 from feeds_with_items_for_nav_drawer
-                where feed_id in ($PODCAST_FEED_IDS)
+                where feed_id in ($PODCAST_FEED_IDS_IF_ON)
                 union
                 select feed_id as id, display_title, '' as tag, image_url, sum(unread) as unread_count, 0 as expanded, 1 as sort_section, 2 as sort_tag_or_feed
                 from feeds_with_items_for_nav_drawer
-                where feed_id in ($PODCAST_FEED_IDS) and '$PODCASTS_EXPANDED_KEY' in (:expandedTags)
+                where feed_id in ($PODCAST_FEED_IDS_IF_ON) and '$PODCASTS_EXPANDED_KEY' in (:expandedTags)
                 group by feed_id
                 -- reading: the feeds in no folder, under one row of their own, opened like Podcasts
                 union
                 select $ID_READING as id, '' as display_title, '' as tag, '' as image_url, sum(unread) as unread_count, '$READING_EXPANDED_KEY' in (:expandedTags) as expanded, 1 as sort_section, 3 as sort_tag_or_feed
                 from feeds_with_items_for_nav_drawer
-                where tag is '' and feed_id not in ($PODCAST_FEED_IDS)
+                where tag is '' and feed_id not in ($PODCAST_FEED_IDS_IF_ON)
                 union
                 select feed_id as id, display_title, '' as tag, image_url, sum(unread) as unread_count, 0 as expanded, 1 as sort_section, 4 as sort_tag_or_feed
                 from feeds_with_items_for_nav_drawer
-                where tag is '' and feed_id not in ($PODCAST_FEED_IDS) and '$READING_EXPANDED_KEY' in (:expandedTags)
+                where tag is '' and feed_id not in ($PODCAST_FEED_IDS_IF_ON) and '$READING_EXPANDED_KEY' in (:expandedTags)
                 group by feed_id
                 -- tags
                 union
                 select $ID_UNSET as id, tag as display_title, tag, '' as image_url, sum(unread) as unread_count, tag in (:expandedTags) as expanded, 2 as sort_section, 0 as sort_tag_or_feed
                 from feeds_with_items_for_nav_drawer
-                where tag is not '' and feed_id not in ($PODCAST_FEED_IDS)
+                where tag is not '' and feed_id not in ($PODCAST_FEED_IDS_IF_ON)
                 group by tag
                 -- feeds
                 union
                 select feed_id as id, display_title, tag, image_url, sum(unread) as unread_count, 0 as expanded, 2 as sort_section, 1 as sort_tag_or_feed
                 from feeds_with_items_for_nav_drawer
-                where tag is not '' and tag in (:expandedTags) and feed_id not in ($PODCAST_FEED_IDS)
+                where tag is not '' and tag in (:expandedTags) and feed_id not in ($PODCAST_FEED_IDS_IF_ON)
                 group by feed_id
             )
             -- no podcasts, no Podcasts row: its sum over nothing is null
@@ -199,6 +199,7 @@ interface FeedDao {
     fun getPagedNavDrawerItems(
         expandedTags: Set<String>,
         includePodcasts: Boolean,
+        podcastsOn: Boolean,
     ): PagingSource<Int, FeedUnreadCount>
 
     @Query("UPDATE feeds SET notify = :notify WHERE id IS :id")

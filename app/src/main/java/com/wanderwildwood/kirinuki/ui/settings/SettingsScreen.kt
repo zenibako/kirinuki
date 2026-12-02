@@ -64,6 +64,7 @@ fun SettingsScreen(
     val syncOnlyOnWifi by viewModel.syncOnlyOnWifi.collectAsStateWithLifecycle()
     val episodesOnlyOnWifi by viewModel.episodesOnlyOnWifi.collectAsStateWithLifecycle()
     val episodeButtons by viewModel.episodeButtons.collectAsStateWithLifecycle()
+    val showPodcasts by viewModel.showPodcasts.collectAsStateWithLifecycle()
     val podcastsInAllFeeds by viewModel.podcastsInAllFeeds.collectAsStateWithLifecycle()
     val turnWithPhone by viewModel.turnWithPhone.collectAsStateWithLifecycle()
     val syncOnlyWhenCharging by viewModel.syncOnlyWhenCharging.collectAsStateWithLifecycle()
@@ -125,49 +126,60 @@ fun SettingsScreen(
             }
             item {
                 SwitchRow(
-                    title = stringResource(R.string.episodes_only_on_wifi),
-                    subtitle = stringResource(R.string.episodes_only_on_wifi_summary),
-                    checked = episodesOnlyOnWifi,
-                    onCheckedChange = viewModel::setEpisodesOnlyOnWifi,
+                    title = stringResource(R.string.show_podcasts),
+                    subtitle = stringResource(R.string.show_podcasts_summary),
+                    checked = showPodcasts,
+                    onCheckedChange = viewModel::setShowPodcasts,
                 )
             }
-            // Two choices, so a tap turns it over; the line under it says what a press and a
-            // long press do in the one chosen.
-            item {
-                val ahead = (EpisodeService.SEEK_FORWARD_MS / 1000).toInt()
-                val back = (EpisodeService.SEEK_BACK_MS / 1000).toInt()
-                ChoiceRow(
-                    title = stringResource(R.string.episode_buttons),
-                    value =
-                        stringResource(
+            // The episode settings mean nothing with podcasts off, so they go with them.
+            if (showPodcasts) {
+                item {
+                    SwitchRow(
+                        title = stringResource(R.string.episodes_only_on_wifi),
+                        subtitle = stringResource(R.string.episodes_only_on_wifi_summary),
+                        checked = episodesOnlyOnWifi,
+                        onCheckedChange = viewModel::setEpisodesOnlyOnWifi,
+                    )
+                }
+                // Two choices, so a tap turns it over; the line under it says what a press and a
+                // long press do in the one chosen.
+                item {
+                    val ahead = (EpisodeService.SEEK_FORWARD_MS / 1000).toInt()
+                    val back = (EpisodeService.SEEK_BACK_MS / 1000).toInt()
+                    ChoiceRow(
+                        title = stringResource(R.string.episode_buttons),
+                        value =
+                            stringResource(
+                                when (episodeButtons) {
+                                    EpisodeButtons.SKIP -> R.string.episode_buttons_skip
+                                    EpisodeButtons.EPISODES -> R.string.episode_buttons_episodes
+                                },
+                            ),
+                        note =
                             when (episodeButtons) {
-                                EpisodeButtons.SKIP -> R.string.episode_buttons_skip
-                                EpisodeButtons.EPISODES -> R.string.episode_buttons_episodes
+                                EpisodeButtons.SKIP -> stringResource(R.string.episode_buttons_skip_summary, ahead, back)
+                                EpisodeButtons.EPISODES ->
+                                    stringResource(R.string.episode_buttons_episodes_summary, ahead, back)
                             },
-                        ),
-                    note =
-                        when (episodeButtons) {
-                            EpisodeButtons.SKIP -> stringResource(R.string.episode_buttons_skip_summary, ahead, back)
-                            EpisodeButtons.EPISODES ->
-                                stringResource(R.string.episode_buttons_episodes_summary, ahead, back)
+                        onClick = {
+                            viewModel.setEpisodeButtons(
+                                when (episodeButtons) {
+                                    EpisodeButtons.SKIP -> EpisodeButtons.EPISODES
+                                    EpisodeButtons.EPISODES -> EpisodeButtons.SKIP
+                                },
+                            )
                         },
-                    onClick = {
-                        viewModel.setEpisodeButtons(
-                            when (episodeButtons) {
-                                EpisodeButtons.SKIP -> EpisodeButtons.EPISODES
-                                EpisodeButtons.EPISODES -> EpisodeButtons.SKIP
-                            },
-                        )
-                    },
-                )
-            }
-            item {
-                SwitchRow(
-                    title = stringResource(R.string.podcasts_in_all_feeds),
-                    subtitle = stringResource(R.string.podcasts_in_all_feeds_summary),
-                    checked = podcastsInAllFeeds,
-                    onCheckedChange = viewModel::setPodcastsInAllFeeds,
-                )
+                    )
+                }
+                item {
+                    SwitchRow(
+                        title = stringResource(R.string.podcasts_in_all_feeds),
+                        subtitle = stringResource(R.string.podcasts_in_all_feeds_summary),
+                        checked = podcastsInAllFeeds,
+                        onCheckedChange = viewModel::setPodcastsInAllFeeds,
+                    )
+                }
             }
             item {
                 SwitchRow(
