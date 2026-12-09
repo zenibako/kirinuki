@@ -16,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -58,6 +59,13 @@ internal data class ReaderSpan(val above: Double, val total: Double)
 /**
  * [ReaderSpan] for [count] rows, of which [heights] are the ones seen so far (by index), laid [gap]
  * apart; the page opens [offset] pixels into row [first]. Null with nothing laid out yet.
+ *
+ * A row not yet seen is guessed from [weight], how much text it holds (null for a picture or
+ * anything else whose height its text does not give): the text rows seen so far say how tall a
+ * row is for its text, as a fixed part (padding, the last line) and a part for each character.
+ * Without weights, or for a row with none, it is guessed as tall as the like rows seen. Guessed
+ * from the average alone, one Pluralistic post's total swung between 34 and 56 pages as rows of
+ * one line and rows of twenty came into view.
  */
 internal fun readerSpan(
     heights: Map<Int, Int>,
@@ -65,17 +73,45 @@ internal fun readerSpan(
     gap: Int,
     first: Int,
     offset: Int,
+    weight: (Int) -> Int? = { null },
 ): ReaderSpan? {
     if (count <= 0 || heights.isEmpty()) return null
-    val typical = heights.values.sum().toDouble() / heights.size
+    val fit = readerFit(heights, weight)
+    val others = heights.filterKeys { weight(it) == null }.values
+    val other = if (others.isEmpty()) heights.values.average() else others.average()
     var total = 0.0
     var above = 0.0
     for (i in 0 until count) {
-        val step = (heights[i]?.toDouble() ?: typical) + if (i < count - 1) gap else 0
+        val h = heights[i]?.toDouble() ?: weight(i)?.let { w -> fit?.let { it.first + it.second * w } } ?: other
+        val step = h + if (i < count - 1) gap else 0
         if (i < first) above += step
         total += step
     }
     return ReaderSpan(above + offset.coerceAtLeast(0), total)
+}
+
+/**
+ * Height against text for the text rows seen: (fixed, per character), fitted by least squares, or
+ * null with too few to say. Falls back to pixels per character alone when the rows seen are all
+ * about as long as each other.
+ */
+internal fun readerFit(
+    heights: Map<Int, Int>,
+    weight: (Int) -> Int?,
+): Pair<Double, Double>? {
+    val points = heights.mapNotNull { (i, h) -> weight(i)?.takeIf { it > 0 }?.let { it.toDouble() to h.toDouble() } }
+    if (points.isEmpty()) return null
+    val n = points.size
+    val mx = points.sumOf { it.first } / n
+    val my = points.sumOf { it.second } / n
+    val sxx = points.sumOf { (x, _) -> (x - mx) * (x - mx) }
+    val sxy = points.sumOf { (x, y) -> (x - mx) * (y - my) }
+    if (n >= 3 && sxx > 0) {
+        val k = sxy / sxx
+        val h0 = my - k * mx
+        if (k > 0 && h0 >= 0) return h0 to k
+    }
+    return 0.0 to my / mx
 }
 
 /**
@@ -166,7 +202,9 @@ private const val READER_TAIL = "paged-column-tail" // ReaderColumn's blank room
 internal fun rememberReaderProgress(
     state: LazyListState,
     pageKey: Any?,
+    weight: (Int) -> Int? = { null },
 ): ReaderProgress? {
+    val weightNow by rememberUpdatedState(weight)
     val density = LocalDensity.current
     val textKey = listOf(LocalTypographySettings.current, density.density, density.fontScale, pageKey)
     val heights = remember(state, textKey) { HashMap<Int, Int>() }
@@ -191,7 +229,7 @@ internal fun rememberReaderProgress(
             val offset = state.firstVisibleItemScrollOffset
             progress =
                 counter.update(
-                    span = readerSpan(heights, count, info.mainAxisItemSpacing, first, offset),
+                    span = readerSpan(heights, count, info.mainAxisItemSpacing, first, offset, weightNow),
                     viewport = info.viewportSize.height,
                     atTop = first == 0 && offset <= 0,
                     atEnd = last != null && last.index == count - 1 && last.offset + last.size <= info.viewportSize.height,
