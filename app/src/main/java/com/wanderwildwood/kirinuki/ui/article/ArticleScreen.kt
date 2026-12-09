@@ -40,6 +40,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wanderwildwood.kirinuki.ui.ReaderColumn
+import com.wanderwildwood.kirinuki.ui.ReaderProgressLine
+import com.wanderwildwood.kirinuki.ui.rememberReaderProgress
 import com.mudita.mmd.components.text.TextMMD
 import com.mudita.mmd.components.top_app_bar.TopAppBarMMD
 import com.wanderwildwood.kirinuki.R
@@ -333,6 +335,9 @@ fun ArticleScreen(
                 // under them does.
                 ReaderEdges(listState = listState)
             }
+
+            // How far in, for a story longer than a screen: under the text, above Read aloud.
+            ReaderProgressLine(progress = rememberReaderProgress(listState, pageKey = article?.id to showingFullText))
 
             // Read aloud lives in the strip under the text, where an episode's player is, not in
             // the bar: the bar keeps its width for the feed's name. Not for an episode, which
