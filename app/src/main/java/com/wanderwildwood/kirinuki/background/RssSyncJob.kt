@@ -141,7 +141,15 @@ internal fun requestRssSync(
         putExtra(ARG_STALE_BEFORE, merged.staleBefore)
         putExtra(ARG_FOLLOWS, merged.follows)
     }
-    context.startForegroundService(intent)
+    try {
+        context.startForegroundService(intent)
+    } catch (e: Exception) {
+        // Android 12 and up can refuse a foreground start from the background. Left marked
+        // running, every later ask would wait for a pass that never began; it waits as a job instead.
+        Log.w(RssSyncJob.LOG_TAG, "Sync service not started; scheduling a job instead", e)
+        RssSyncRequests.finished()
+        if (jobScheduler != null) scheduleRssSync(di, jobScheduler, merged)
+    }
 }
 
 /** Whether the network in use now is metered, or there is none: either way, not wifi to fetch on. */
