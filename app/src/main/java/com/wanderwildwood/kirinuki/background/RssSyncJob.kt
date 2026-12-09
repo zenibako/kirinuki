@@ -127,7 +127,7 @@ internal fun requestRssSync(
         return
     }
     // What waited as a job is taken into this pass, so it does not run again after.
-    if (pending != null) jobScheduler?.cancel(BackgroundJobId.RSS_SYNC.jobId)
+    if (pending != null) jobScheduler.cancel(BackgroundJobId.RSS_SYNC.jobId)
     // From here until the service's pass ends, a new ask waits for this one rather than starting
     // a second pass beside it. Set before the service starts, so an ask a moment later waits too.
     RssSyncRequests.started(merged, System.currentTimeMillis())
