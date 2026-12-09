@@ -147,8 +147,9 @@ internal fun requestRssSync(
         // Android 12 and up can refuse a foreground start from the background. Left marked
         // running, every later ask would wait for a pass that never began; it waits as a job instead.
         Log.w(RssSyncJob.LOG_TAG, "Sync service not started; scheduling a job instead", e)
-        RssSyncRequests.finished()
-        if (jobScheduler != null) scheduleRssSync(di, jobScheduler, merged)
+        // Anything asked in the moment since is taken into the same job.
+        val waiting = RssSyncRequests.finished()
+        if (jobScheduler != null) scheduleRssSync(di, jobScheduler, mergedRequest(merged, waiting ?: merged))
     }
 }
 
