@@ -115,6 +115,9 @@ internal fun requestRssSync(
     // Scheduling again under the same id replaces what is waiting there, so it takes in what that asked for.
     val pending = context.getSystemService<JobScheduler>()?.getMyPendingJob(BackgroundJobId.RSS_SYNC.jobId)?.extras?.let(::syncRequestOf)
     val merged = mergedRequest(pending, request)
+    // From here until the service's pass ends, a new ask waits for this one rather than starting
+    // a second pass beside it. Set before the service starts, so an ask a moment later waits too.
+    RssSyncRequests.started(merged, System.currentTimeMillis())
 
     // Use foreground service instead of JobScheduler to avoid cancellation timeouts
     val intent = Intent(context, KirinukiSyncService::class.java).apply {

@@ -64,9 +64,16 @@ class KirinukiSyncService : Service(), DIAware {
             } catch (e: Exception) {
                 Log.e(LOG_TAG, "Sync service failure", e)
             } finally {
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
-                RssSyncRequests.finished()?.let { requestRssSync(di, it) }
+                // What was asked while this pass ran goes next, in this same service; only once
+                // nothing is waiting does the service stop. stopSelf(startId) leaves a start that
+                // came after this one running.
+                val next = RssSyncRequests.finished()
+                if (next != null) {
+                    requestRssSync(di, next)
+                } else {
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                }
+                stopSelf(startId)
             }
         }
 
