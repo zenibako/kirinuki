@@ -30,55 +30,118 @@ import androidx.compose.ui.unit.dp
 import com.mudita.mmd.components.text.TextMMD
 import com.wanderwildwood.kirinuki.R
 import com.wanderwildwood.kirinuki.ui.compose.theme.LocalTypographySettings
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 /*
  * How far into a story the reader is, for a story longer than one screen (9 Dec 2026).
  *
  * The reader turns on whole rows (ReaderColumn.kt), so its pages are not known until each is laid
- * out, and only the rows on screen ever are. The count here is worked out from the rows it has
- * seen: each one's height is kept as it goes by, the rows not yet seen are taken to be as tall as
- * the ones that were, and a screen's worth of that is a page. It settles as the story is read, and
- * the last page always says so: "12 of 12" when there is nothing after it.
+ * out, and only the rows on screen ever are. So the page number is counted, a turn at a time, and
+ * the pages still to come are worked out: the heights of the rows seen so far are kept, the rows not
+ * yet seen are taken to be as tall as those, and what is left is shared out by how far a turn has
+ * gone on average (a little less than a screen, since a page stops on a whole row). The total
+ * settles as the story is read, moves only when the guess is two pages or more out, and the last
+ * page always says so: "12 of 12" when there is nothing after it.
+ *
+ * Tried on the Kompakt the same day: worked out from pixels alone, the page number lagged a turn
+ * behind (a turn is less than a screen) and the total jumped between 30 and 39 on one story.
  */
 
-/** Where the reader is: on [page] of about [pages]. */
-internal data class ReaderProgress(val page: Int, val pages: Int)
+/** Where the reader is: on [page] of [pages], which is a guess until [exact]. */
+internal data class ReaderProgress(val page: Int, val pages: Int, val exact: Boolean = false)
+
+/** How far down the story the page opens, and how tall the whole story is, in pixels. */
+internal data class ReaderSpan(val above: Double, val total: Double)
 
 /**
- * Where the reader is in [count] rows, of which [heights] are the ones seen so far (by index),
- * laid [gap] apart down a screen [viewport] pixels tall; the page opens [offset] pixels into row
- * [first]. [atEnd]: nothing comes after this page. Null for a story that fits on one screen, or
- * one not yet laid out.
+ * [ReaderSpan] for [count] rows, of which [heights] are the ones seen so far (by index), laid [gap]
+ * apart; the page opens [offset] pixels into row [first]. Null with nothing laid out yet.
  */
-internal fun readerProgress(
+internal fun readerSpan(
     heights: Map<Int, Int>,
     count: Int,
     gap: Int,
-    viewport: Int,
     first: Int,
     offset: Int,
-    atEnd: Boolean,
-): ReaderProgress? {
-    if (count <= 0 || viewport <= 0 || heights.isEmpty()) return null
+): ReaderSpan? {
+    if (count <= 0 || heights.isEmpty()) return null
     val typical = heights.values.sum().toDouble() / heights.size
-    fun height(i: Int): Double = heights[i]?.toDouble() ?: typical
     var total = 0.0
     var above = 0.0
     for (i in 0 until count) {
-        val step = height(i) + if (i < count - 1) gap else 0
+        val step = (heights[i]?.toDouble() ?: typical) + if (i < count - 1) gap else 0
         if (i < first) above += step
         total += step
     }
-    above += offset.coerceAtLeast(0)
-    // At the top and nothing after it: one page, nothing to show.
-    if (first == 0 && offset <= 0 && atEnd) return null
-    val page = (above / viewport).toInt() + 1
-    // A page ends on a whole row, so it carries a little less than a screen: round up.
-    val guess = kotlin.math.ceil(total / viewport).toInt().coerceAtLeast(1)
-    return if (atEnd) {
-        ReaderProgress(page, page)
-    } else {
-        ReaderProgress(page, maxOf(guess, page + 1))
+    return ReaderSpan(above + offset.coerceAtLeast(0), total)
+}
+
+/**
+ * Counts the pages turned in one story. [update] is told where the page opens after every layout;
+ * a move of more than a third of a screen and up to one and a half is a turn, one way or the other.
+ * Anything further is a jump (a link into the page, Read aloud moving on), after which the page is
+ * worked out from how far down it is.
+ */
+internal class ReaderPageCounter {
+    private var page = 1
+    private var lastAbove: Double? = null
+    private var turned = 0.0
+    private var turns = 0
+    private var shownPages: Int? = null
+
+    /** How far a turn goes, on average so far; before the first, most of a screen. */
+    private fun advance(viewport: Int): Double = if (turns > 0) turned / turns else viewport * 0.9
+
+    fun update(
+        span: ReaderSpan?,
+        viewport: Int,
+        atTop: Boolean,
+        atEnd: Boolean,
+    ): ReaderProgress? {
+        if (span == null || viewport <= 0) return null
+        // At the top and nothing after it: one page, nothing to show.
+        if (atTop && atEnd) {
+            reset()
+            return null
+        }
+        val above = span.above
+        val last = lastAbove
+        val delta = if (last == null) null else above - last
+        when {
+            atTop -> page = 1
+            delta == null -> page = (above / advance(viewport)).roundToInt() + 1
+            delta > viewport * 0.3 && delta <= viewport * 1.5 -> {
+                page++
+                turned += delta
+                turns++
+            }
+            delta < -viewport * 0.3 && delta >= -viewport * 1.5 -> page = maxOf(1, page - 1)
+            abs(delta) > viewport * 1.5 -> page = (above / advance(viewport)).roundToInt() + 1
+            // A small move is the same page laid out again (a picture arriving, a line settled).
+            else -> Unit
+        }
+        if (!atTop && page < 2) page = 2
+        lastAbove = above
+        if (atEnd) {
+            shownPages = page
+            return ReaderProgress(page, page, exact = true)
+        }
+        val left = (span.total - above - viewport).coerceAtLeast(0.0)
+        val guess = page + ceil(left / advance(viewport)).toInt()
+        val shown = shownPages
+        val pages = maxOf(page + 1, if (shown != null && abs(guess - shown) < 2) shown else guess)
+        shownPages = pages
+        return ReaderProgress(page, pages)
+    }
+
+    fun reset() {
+        page = 1
+        lastAbove = null
+        turned = 0.0
+        turns = 0
+        shownPages = null
     }
 }
 
@@ -107,8 +170,9 @@ internal fun rememberReaderProgress(
     val density = LocalDensity.current
     val textKey = listOf(LocalTypographySettings.current, density.density, density.fontScale, pageKey)
     val heights = remember(state, textKey) { HashMap<Int, Int>() }
+    val counter = remember(state, textKey) { ReaderPageCounter() }
     var progress by remember(state, textKey) { mutableStateOf<ReaderProgress?>(null) }
-    LaunchedEffect(state, heights) {
+    LaunchedEffect(state, heights, counter) {
         var width = 0
         var rowCount = -1
         snapshotFlow { state.layoutInfo }.collect { info ->
@@ -117,21 +181,20 @@ internal fun rememberReaderProgress(
             val count = info.totalItemsCount - if (info.afterContentPadding == 1) 1 else 0
             if (info.viewportSize.width != width || count != rowCount) {
                 heights.clear()
+                counter.reset()
                 width = info.viewportSize.width
                 rowCount = count
             }
             rows.forEach { heights[it.index] = it.size }
             val last = rows.lastOrNull()
-            val atEnd = last != null && last.index == count - 1 && last.offset + last.size <= info.viewportSize.height
+            val first = state.firstVisibleItemIndex
+            val offset = state.firstVisibleItemScrollOffset
             progress =
-                readerProgress(
-                    heights = heights,
-                    count = count,
-                    gap = info.mainAxisItemSpacing,
+                counter.update(
+                    span = readerSpan(heights, count, info.mainAxisItemSpacing, first, offset),
                     viewport = info.viewportSize.height,
-                    first = state.firstVisibleItemIndex,
-                    offset = state.firstVisibleItemScrollOffset,
-                    atEnd = atEnd,
+                    atTop = first == 0 && offset <= 0,
+                    atEnd = last != null && last.index == count - 1 && last.offset + last.size <= info.viewportSize.height,
                 )
         }
     }
@@ -154,7 +217,7 @@ internal fun ReaderProgressLine(
     // on E Ink a second layout is a second flash.
     val words =
         progress?.let {
-            stringResource(if (it.page == it.pages) R.string.reader_page_of_last else R.string.reader_page_of, it.page, it.pages)
+            stringResource(if (it.exact) R.string.reader_page_of_last else R.string.reader_page_of, it.page, it.pages)
         }
     Row(
         modifier =
@@ -185,7 +248,10 @@ internal fun ReaderProgressLine(
             }
         }
         TextMMD(
-            text = progress?.let { stringResource(R.string.reader_page_short, it.page, it.pages) }.orEmpty(),
+            text =
+                progress
+                    ?.let { stringResource(if (it.exact) R.string.reader_page_short else R.string.reader_page_short_about, it.page, it.pages) }
+                    .orEmpty(),
             style = MaterialTheme.typography.bodySmall,
             maxLines = 1,
         )
