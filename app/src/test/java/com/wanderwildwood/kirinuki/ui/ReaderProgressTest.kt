@@ -47,10 +47,10 @@ class ReaderProgressTest {
     @Test
     fun theTotalCountsPagesByHowFarATurnGoes() {
         val c = ReaderPageCounter()
-        // Before a turn, most of a screen a turn: 7000 px after the first page is eight more.
-        assertEquals(ReaderProgress(1, 9), c.update(ReaderSpan(0.0, 8000.0), 1000, atTop = true, atEnd = false))
-        // 800 a turn: 6200 left is eight more after page 2, so 10; one off the 9 shown, which stays.
-        assertEquals(ReaderProgress(2, 9), c.update(ReaderSpan(800.0, 8000.0), 1000, atTop = false, atEnd = false))
+        // Before a turn, 850 a turn: 7000 px after the first page is nine more.
+        assertEquals(ReaderProgress(1, 10), c.update(ReaderSpan(0.0, 8000.0), 1000, atTop = true, atEnd = false))
+        // One turn of 800 moves the guess only a fifth of the way, to 840: 6200 left is eight more.
+        assertEquals(ReaderProgress(2, 10), c.update(ReaderSpan(800.0, 8000.0), 1000, atTop = false, atEnd = false))
     }
 
     @Test
@@ -65,6 +65,15 @@ class ReaderProgressTest {
     }
 
     @Test
+    fun oneShortTurnDoesNotThrowTheTotalOut() {
+        val c = ReaderPageCounter()
+        val first = c.update(ReaderSpan(0.0, 30000.0), 1000, atTop = true, atEnd = false)!!.pages
+        // The first turn went only 400: alone it would make the rest 72 pages, not 34.
+        val second = c.update(ReaderSpan(400.0, 30000.0), 1000, atTop = false, atEnd = false)!!.pages
+        assertTrue(second - first < 10)
+    }
+
+    @Test
     fun theLastPageIsTheTotal() {
         val c = ReaderPageCounter()
         c.update(ReaderSpan(0.0, 2600.0), 1000, atTop = true, atEnd = false)
@@ -76,8 +85,8 @@ class ReaderProgressTest {
     fun aJumpWorksThePageOutFromWhereItLands() {
         val c = ReaderPageCounter()
         c.update(ReaderSpan(0.0, 20000.0), 1000, atTop = true, atEnd = false)
-        // 9000 px down at most of a screen a turn: page 11.
-        assertEquals(11, c.update(ReaderSpan(9000.0, 20000.0), 1000, atTop = false, atEnd = false)!!.page)
+        // 9000 px down at 850 a turn: page 12.
+        assertEquals(12, c.update(ReaderSpan(9000.0, 20000.0), 1000, atTop = false, atEnd = false)!!.page)
     }
 
     @Test
@@ -90,7 +99,7 @@ class ReaderProgressTest {
 
     @Test
     fun beforeAnyTurnAnOpenedPlaceIsWorkedOut() {
-        // Opened partway (the app brought back): 2700 down at 900 a turn is page 4.
+        // Opened partway (the app brought back): 2700 down at 850 a turn is page 4.
         assertEquals(4, ReaderPageCounter().update(ReaderSpan(2700.0, 9000.0), 1000, atTop = false, atEnd = false)!!.page)
     }
 
