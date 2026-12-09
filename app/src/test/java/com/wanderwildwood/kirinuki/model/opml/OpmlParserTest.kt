@@ -4,6 +4,7 @@ import com.wanderwildwood.kirinuki.archmodel.DarkThemePreferences
 import com.wanderwildwood.kirinuki.archmodel.FeedItemStyle
 import com.wanderwildwood.kirinuki.archmodel.ItemOpener
 import com.wanderwildwood.kirinuki.archmodel.LinkOpener
+import com.wanderwildwood.kirinuki.archmodel.MainPageShows
 import com.wanderwildwood.kirinuki.archmodel.PREF_VAL_OPEN_WITH_CUSTOM_TAB
 import com.wanderwildwood.kirinuki.archmodel.SettingsStore
 import com.wanderwildwood.kirinuki.archmodel.SortingOptions
@@ -63,6 +64,7 @@ class OpmlParserTest : DIAware {
                         UserSettings.SETTING_SYNC_ONLY_WIFI -> "false"
                         UserSettings.SETTING_EPISODES_ONLY_WIFI -> "true"
                         UserSettings.SETTING_PODCASTS_IN_ALL_FEEDS -> "false"
+                        UserSettings.SETTING_MAIN_PAGE_SHOWS -> "podcasts"
                         UserSettings.SETTING_SHOW_PODCASTS -> "true"
                         UserSettings.SETTING_PODCASTS_UNPLAYED_ONLY -> "false"
                         UserSettings.SETTING_IMG_ONLY_WIFI -> "true"
@@ -136,6 +138,7 @@ class OpmlParserTest : DIAware {
                 settingsStore.setSyncOnlyOnWifi(false)
                 settingsStore.setEpisodesOnlyOnWifi(true)
                 settingsStore.setPodcastsInAllFeeds(false)
+                settingsStore.setMainPageShows(MainPageShows.PODCASTS)
                 settingsStore.setShowPodcasts(true)
                 settingsStore.setPodcastsUnplayedOnly(false)
                 settingsStore.setSyncFrequency(SyncFrequency.EVERY_12_HOURS)

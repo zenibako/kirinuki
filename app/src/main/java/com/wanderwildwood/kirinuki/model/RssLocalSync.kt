@@ -24,6 +24,12 @@ import com.wanderwildwood.kirinuki.util.Either
 import com.wanderwildwood.kirinuki.archmodel.FailKind
 import com.wanderwildwood.kirinuki.archmodel.SyncFailure
 import com.wanderwildwood.kirinuki.archmodel.SyncOutcome
+import com.wanderwildwood.kirinuki.archmodel.SyncProgress
+import com.wanderwildwood.kirinuki.archmodel.mergedOutcome
+import com.wanderwildwood.kirinuki.BuildConfig
+import com.wanderwildwood.kirinuki.archmodel.FeedValidator
+import com.wanderwildwood.kirinuki.archmodel.planFetch
+import com.wanderwildwood.kirinuki.archmodel.processingFingerprint
 import com.wanderwildwood.kirinuki.util.FilePathProvider
 import com.wanderwildwood.kirinuki.util.fetchOgImage
 import com.wanderwildwood.kirinuki.util.flatMap
@@ -33,7 +39,15 @@ import com.wanderwildwood.kirinuki.util.right
 import com.wanderwildwood.kirinuki.util.sloppyLinkToStrictURLNoThrows
 import com.wanderwildwood.kirinuki.util.urlHasNoAuthParams
 import com.wanderwildwood.kirinuki.util.urlHasNoQueryParams
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
@@ -76,6 +90,8 @@ class RssLocalSync(
     private val serverSync: com.wanderwildwood.kirinuki.sync.ServerSync by instance()
     private val localFolderSync: LocalFolderSync by instance()
     private val serverPodcastTags: com.wanderwildwood.kirinuki.sync.ServerPodcastTags by instance()
+    private val feedFailures: com.wanderwildwood.kirinuki.archmodel.FeedFailures by instance()
+    private val feedValidators: com.wanderwildwood.kirinuki.archmodel.FeedValidators by instance()
 
     suspend fun syncFeeds(
         feedId: Long = ID_UNSET,
@@ -84,6 +100,10 @@ class RssLocalSync(
         minFeedAgeMinutes: Int = 5,
         // Used in tests to force network without having to wait
         debugReallyForceNetwork: Boolean = false,
+        // A pass that follows one that ran: feeds fetched since this time (epoch ms) are left out.
+        staleBefore: Long = 0L,
+        // When the pass this one follows began (epoch ms): what this one comes to is added to that.
+        follows: Long = 0L,
     ): Boolean {
         logDebug(LOG_TAG, "${Thread.currentThread().name}: Taking sync mutex")
         return syncMutex.withLock {
@@ -98,6 +118,8 @@ class RssLocalSync(
                         forceNetwork = forceNetwork,
                         minFeedAgeMinutes = minFeedAgeMinutes,
                         debugReallyForceNetwork = debugReallyForceNetwork,
+                        staleBefore = staleBefore,
+                        follows = follows,
                     )
                 } finally {
                     repository.setSyncWorkerRunning(false)
@@ -114,20 +136,30 @@ class RssLocalSync(
         minFeedAgeMinutes: Int = 5,
         // Used in tests to force network without having to wait
         debugReallyForceNetwork: Boolean = false,
+        staleBefore: Long = 0L,
+        follows: Long = 0L,
     ): Boolean {
+        // A pass that follows one that ran fetches only what that one did not, and its server
+        // sync was done by that one.
+        val followUp = staleBefore > 0L && !debugReallyForceNetwork
         var result = false
         var needFullTextSync = false
         val tried = java.util.concurrent.atomic.AtomicInteger()
         val failed = java.util.concurrent.atomic.AtomicInteger()
+        // Feeds dealt with so far, got or not: what a sync stopped part-way had done.
+        val done = java.util.concurrent.atomic.AtomicInteger()
+        var interrupted = false
         val failedTitles = java.util.Collections.synchronizedList(mutableListOf<String>())
         val failures = java.util.Collections.synchronizedList(mutableListOf<SyncFailure>())
+        // The feeds this pass asked for, so a failure an earlier pass left that this one tried again is not kept.
+        val triedIds = java.util.Collections.synchronizedSet(mutableSetOf<Long>())
         // Let all new items share download time
         val downloadTime = Instant.now()
         val time =
             measureTimeMillis {
                 try {
                     supervisorScope {
-                        val staleTime: Long =
+                        val baseStaleTime: Long =
                             if (debugReallyForceNetwork) {
                                 Instant.now().plus(1, ChronoUnit.DAYS).toEpochMilli()
                             } else if (forceNetwork) {
@@ -139,11 +171,15 @@ class RssLocalSync(
                                     .minus(minFeedAgeMinutes.toLong().coerceAtLeast(1), ChronoUnit.MINUTES)
                                     .toEpochMilli()
                             }
+                        val staleTime = if (followUp) minOf(baseStaleTime, staleBefore) else baseStaleTime
                         // Sync with a feed server, when it is on, goes first: it brings the
                         // subscriptions and the articles of every feed the server has, so those
                         // are not fetched from their sites below. A failure there is one line
                         // on the pull, under the server's name, like a feed that failed.
-                        val serverFailure = serverSync.syncNow(keepReadPerFeed = maxFeedItemCount)
+                        val serverFailure = if (followUp) null else serverSync.syncNow(keepReadPerFeed = maxFeedItemCount)
+                        // Stopped while the server was asked: that is not the server failing.
+                        currentCoroutineContext().ensureActive()
+                        if (serverSync.isOn && !followUp) done.incrementAndGet()
                         if (serverFailure != null) {
                             failed.incrementAndGet()
                             failedTitles.add(serverFailure.title)
@@ -161,60 +197,78 @@ class RssLocalSync(
                         // A folder on the phone is read, not fetched: no network for it.
                         val folders = candidates.filter { it.isLocalFolder }
                         val feedsToFetch = candidates.filterNot { it.isSavedPages || it.isLocalFolder }
-                        tried.set(feedsToFetch.size + folders.size + if (serverSync.isOn) 1 else 0)
+                        tried.set(done.get() + feedsToFetch.size + folders.size)
+                        feedsToFetch.forEach { triedIds.add(it.id) }
+                        folders.forEach { triedIds.add(it.id) }
+                        repository.setSyncProgress(SyncProgress(done.get(), tried.get()))
                         folders.forEach { folder ->
                             if (!localFolderSync.sync(folder)) {
                                 failed.incrementAndGet()
                                 failedTitles.add(folder.displayTitle)
-                                failures.add(SyncFailure(folder.displayTitle, FailKind.OTHER))
+                                failures.add(SyncFailure(folder.displayTitle, FailKind.OTHER, feedId = folder.id))
                             }
+                            repository.setSyncProgress(SyncProgress(done.incrementAndGet(), tried.get()))
                         }
 
                         logDebug(LOG_TAG, "Syncing ${feedsToFetch.size} feeds")
 
-                        // These coroutines are concurrent but on a single thread,
-                        // so they are not truly parallel by design to ensure
-                        // IO waits are minimized
-                        val concurrentJobs = 2
-                        val jobs =
-                            (0 until concurrentJobs)
-                                .map { jobIndex ->
-                                    launch {
-                                        feedsToFetch
-                                            .asSequence()
-                                            .filterIndexed { index, _ ->
-                                                index % concurrentJobs == jobIndex
-                                            }.forEach { feed ->
-                                                val fetchFailure =
-                                                    handleFeed(
-                                                        feed = feed,
-                                                        maxFeedItemCount = maxFeedItemCount,
-                                                        forceNetwork = forceNetwork,
-                                                        downloadTime = downloadTime,
-                                                    )
-                                                if (fetchFailure != null) {
-                                                    failed.incrementAndGet()
-                                                    failedTitles.add(feed.displayTitle)
-                                                    failures.add(fetchFailure.copy(title = feed.displayTitle))
-                                                }
-                                            }
+                        // Fetch feeds concurrently with coroutineScope + async (foreground style).
+                        // Each feed runs independently; a failure in one does not cancel the others.
+                        coroutineScope {
+                            feedsToFetch.map { feed ->
+                                async {
+                                    val fetchFailure =
+                                        handleFeed(
+                                            feed = feed,
+                                            maxFeedItemCount = maxFeedItemCount,
+                                            forceNetwork = forceNetwork,
+                                            downloadTime = downloadTime,
+                                        )
+                                    if (fetchFailure != null) {
+                                        failed.incrementAndGet()
+                                        failedTitles.add(feed.displayTitle)
+                                        failures.add(fetchFailure.copy(title = feed.displayTitle, feedId = feed.id))
                                     }
+                                    repository.setSyncProgress(SyncProgress(done.incrementAndGet(), tried.get()))
                                 }
-
-                        jobs.joinAll()
+                            }.awaitAll()
+                        }
 
                         try {
                             repository.applyRemoteReadMarks()
                         } catch (e: Exception) {
                             Log.e(LOG_TAG, "Error on final apply", e)
                         }
+                        currentCoroutineContext().ensureActive()
 
                         result = true
                     }
+                } catch (e: CancellationException) {
+                    // Stopped part-way -- by the system, or the app going away. The feeds not
+                    // reached were not tried, so they are not failures.
+                    interrupted = true
+                    Log.i(LOG_TAG, "Sync stopped after ${done.get()} of ${tried.get()}")
                 } catch (e: Throwable) {
                     Log.e(LOG_TAG, "Outer error", e)
                 } finally {
-                    repository.setSyncOutcome(SyncOutcome(tried = tried.get(), failed = failed.get(), ok = result, failedTitles = failedTitles.toList(), failures = failures.toList()))
+                    repository.setSyncProgress(null)
+                    val own =
+                        SyncOutcome(
+                            tried = tried.get(),
+                            failed = failed.get(),
+                            ok = result,
+                            failedTitles = failedTitles.toList(),
+                            failures = failures.toList(),
+                            done = done.get(),
+                            interrupted = interrupted,
+                        )
+                    outcomeToShow(
+                        own = own,
+                        earlier = repository.syncOutcome.value,
+                        follows = follows,
+                        triedIds = triedIds.toSet(),
+                        followUp = followUp,
+                    )?.let { repository.setSyncOutcome(it) }
                     if (needFullTextSync) {
                         runOnceFullTextSync(
                             di = di,
@@ -243,13 +297,21 @@ class RssLocalSync(
                 syncing = true,
                 lastSync = syncTime,
             )
-            syncFeed(
-                feedId = feed.id,
-                maxFeedItemCount = maxFeedItemCount,
-                forceNetwork = forceNetwork,
-                downloadTime = downloadTime,
-            ).onLeft { feedParserError ->
+            val fetched =
+                syncFeed(
+                    feedId = feed.id,
+                    maxFeedItemCount = maxFeedItemCount,
+                    forceNetwork = forceNetwork,
+                    downloadTime = downloadTime,
+                )
+            // Stopped part-way: the error that left behind is the stop's, not the feed's.
+            currentCoroutineContext().ensureActive()
+            fetched.onLeft { feedParserError ->
                 failure = syncFailureOf(feedParserError)
+                // A body that could not be read or taken in: the next fetch reads it whole, asking nothing.
+                if (syncFailureOf(feedParserError).kind in BODY_FAILURES) feedValidators.forget(feed.id)
+                // Kept for the feed's own page, after the line above the list has gone.
+                feedFailures.failed(feed.id, syncFailureOf(feedParserError))
                 logDebug(
                     LOG_TAG,
                     "Failed to sync ${feed.displayTitle}: ${feed.url} because:\n${feedParserError.description}",
@@ -267,16 +329,25 @@ class RssLocalSync(
                 }
             }.onRight {
                 failure = null
+                feedFailures.fetched(feed.id)
                 repository.setBlockStatusForNewInFeed(feedId = feed.id, blockTime = syncTime)
             }
+        } catch (e: CancellationException) {
+            // Not a failure of this feed: the sync was stopped. It goes up so the sync stops here.
+            throw e
         } catch (e: Throwable) {
+            feedValidators.forget(feed.id)
+            feedFailures.failed(feed.id, SyncFailure("", FailKind.OTHER))
             Log.e(LOG_TAG, "Failed to sync feed ${feed.id}: ${e.javaClass.simpleName}")
             logDebug(LOG_TAG, "Failed to sync ${feed.displayTitle}: ${feed.url}", e)
         } finally {
-            repository.setCurrentlySyncingOn(
-                feedId = feed.id,
-                syncing = false,
-            )
+            // Also when stopped, or the feed would show as syncing until the next sync.
+            withContext(NonCancellable) {
+                repository.setCurrentlySyncingOn(
+                    feedId = feed.id,
+                    syncing = false,
+                )
+            }
         }
         return failure
     }
@@ -291,14 +362,20 @@ class RssLocalSync(
         url: URL,
         forceNetwork: Boolean,
         maxFeedItemCount: Int,
-    ): Either<FeedParserError, ParsedFeed> =
+    ): Either<FeedParserError, Taken> =
         when (url.protocol) {
-            "gemini" -> fetchGemlog(feedSql, url, maxFeedItemCount)
-            "gopher" -> fetchPhlog(feedSql, url, maxFeedItemCount)
+            "gemini" -> fetchGemlog(feedSql, url, maxFeedItemCount).map { Taken(it, null) }
+            "gopher" -> fetchPhlog(feedSql, url, maxFeedItemCount).map { Taken(it, null) }
             // Opened as a page, not followed as a feed: there is no dated-link convention to read.
             "spartan" -> NoAlternateFeeds(url = url.toString()).left()
-            else -> fetchOverHttp(url, forceNetwork)
+            else -> fetchOverHttp(feedSql, url, forceNetwork, maxFeedItemCount)
         }
+
+    /** A feed fetched: [parsed] to take in, or null when nothing has changed since it last was. [keep] is kept once it has been. */
+    private class Taken(
+        val parsed: ParsedFeed?,
+        val keep: FeedValidator?,
+    )
 
     /**
      * A phlog is a gopher menu whose text-file lines carry dates, read the way a gemlog is.
@@ -338,37 +415,60 @@ class RssLocalSync(
             ""
         }
 
+    /**
+     * Asks the feed's address whether there is anything new since the body last taken in (see
+     * FeedValidators), and reads the body only when there is: a feed that has not changed costs a
+     * short answer, or at most the download, and none of the reading and storing of every article.
+     */
     private suspend fun fetchOverHttp(
+        feedSql: Feed,
         url: URL,
         forceNetwork: Boolean,
-    ): Either<FeedParserError, ParsedFeed> =
-        Either
-            .catching(
-                onCatch = { t -> FetchError(url = url.toString(), throwable = t) },
-            ) {
-                okHttpClient.getResponse(url, forceNetwork = forceNetwork)
-            }.flatMap { response ->
-                response.use {
-                    if (response.isSuccessful) {
-                        response.body?.let { responseBody ->
-                            feedParser.parseFeedResponse(
-                                response.request.url.toUrl(),
-                                responseBody,
-                            )
-                        } ?: NoBody(url = url.toString()).left()
-                    } else {
-                        response.retryAfterSeconds?.let { retryAfterSeconds ->
-                            logDebug(LOG_TAG, "$url, Retry after: $retryAfterSeconds")
-                        }
-                        HttpError(
-                            url = url.toString(),
-                            code = response.code,
-                            retryAfterSeconds = response.retryAfterSeconds,
-                            message = response.message,
-                        ).left()
+        maxFeedItemCount: Int,
+    ): Either<FeedParserError, Taken> {
+        val fingerprint =
+            processingFingerprint(
+                versionCode = BuildConfig.VERSION_CODE,
+                maxItemsPerFeed = maxFeedItemCount,
+                blockRules = feedSql.blockRules,
+                allowRules = feedSql.allowRules,
+                skipDuplicates = feedSql.skipDuplicates,
+                alternateId = feedSql.alternateId,
+                fetchOgImages = feedSql.fetchOgImages,
+                fullTextByDefault = feedSql.fullTextByDefault,
+            )
+        val now = System.currentTimeMillis()
+        val plan = planFetch(feedValidators.get(feedSql.id), url.toString(), fingerprint, now)
+        val benchT0 = android.os.SystemClock.elapsedRealtime()
+        // Read off the single sync thread: a podcast feed is often several MB, and while one was
+        // being read here every other feed waited, so the two sync jobs fetched one at a time.
+        return withContext(Dispatchers.IO) {
+            okHttpClient.fetchFeedBody(url, forceNetwork = forceNetwork, plan = plan, fingerprint = fingerprint, now = now)
+        }
+            .also {
+                val size = (it.getOrNull() as? FeedBody.Changed)?.bytes?.size ?: -1
+                Log.i("KIRINUKI_BENCH", "fetch ${feedSql.id} ms=${android.os.SystemClock.elapsedRealtime() - benchT0} bytes=$size thread=${Thread.currentThread().name}")
+            }
+            .onLeft { error ->
+                if (error is HttpError) {
+                    error.retryAfterSeconds?.let { retryAfterSeconds ->
+                        logDebug(LOG_TAG, "$url, Retry after: $retryAfterSeconds")
                     }
                 }
+            }.flatMap { body ->
+                val taken: Either<FeedParserError, Taken> =
+                    when (body) {
+                        is FeedBody.Unchanged -> Taken(null, body.keep).right()
+                        is FeedBody.Changed -> {
+                            val p0 = android.os.SystemClock.elapsedRealtime()
+                            withContext(Dispatchers.Default) { feedParser.parseFeedBody(body.url, body.bytes) }.map { Taken(it, body.keep) }.also {
+                                Log.i("KIRINUKI_BENCH", "parse ${feedSql.id} ms=${android.os.SystemClock.elapsedRealtime() - p0}")
+                            }
+                        }
+                    }
+                taken
             }
+    }
 
     /**
      * A gemlog is an ordinary page whose links carry dates. There is no feed document to
@@ -489,7 +589,15 @@ class RssLocalSync(
         return fetchFeed(feedSql, url, forceNetwork, maxFeedItemCount)
             .onLeft {
                 // Nothing was parsed, nothing to do. lastSync time has already been updated
-            }.flatMap { feed ->
+            }.flatMap { taken ->
+                // Nothing new since the body was last taken in: fetched, and nothing to do. Its
+                // articles, their files and the feed stay as they are.
+                val feed =
+                    taken.parsed ?: run {
+                        taken.keep?.let { feedValidators.put(feedSql.id, it) }
+                        logDebug(LOG_TAG, "Unchanged: ${feedSql.displayTitle}")
+                        return@flatMap Unit.right()
+                    }
                 Either.catching(
                     onCatch = { t ->
                         FetchError(url = url.toString(), throwable = t)
@@ -698,6 +806,9 @@ class RssLocalSync(
                     repository.deleteFeedItems(articlesToDelete)
                     repository.deleteStaleRemoteReadMarks()
 
+                    // Only now that every article is in: a sync stopped before this reads the body again.
+                    taken.keep?.let { feedValidators.put(feedSql.id, it) }
+
                     logDebug(LOG_TAG, "Fetched ${feedSql.displayTitle}")
                 }
             }
@@ -777,6 +888,9 @@ class RssLocalSync(
 
     companion object {
         private const val LOG_TAG = "KIRINUKI_RSS_LOCAL_SYNC"
+
+        /** Failures of the body itself, after which nothing kept from an earlier body is trusted. */
+        private val BODY_FAILURES = setOf(FailKind.NOT_A_FEED, FailKind.BROKE_OFF, FailKind.TOO_LARGE, FailKind.OTHER)
     }
 }
 
@@ -803,6 +917,31 @@ internal fun storedEntryText(
 
 private val ParsedArticle.alternateId: String
     get() = "$id|${content_text.hashCode()}|${title.hashCode()}"
+
+/**
+ * What the line is to say after a pass that came to [own], when the last outcome was [earlier];
+ * null to leave the line as it is.
+ *
+ * A pass that follows another ([follows] is when that one began, and [earlier] is its outcome)
+ * is the rest of the same ask: the two add up, so a failure the first pass found is still named
+ * after the second fetched a feed added meanwhile. A pass that had nothing due to fetch leaves
+ * the last sync's failures standing rather than putting "Up to date" over them, since it did not
+ * try those feeds again. A follow-up that had nothing to fetch and nothing to add to says nothing.
+ */
+internal fun outcomeToShow(
+    own: SyncOutcome,
+    earlier: SyncOutcome?,
+    follows: Long,
+    triedIds: Set<Long>,
+    followUp: Boolean,
+): SyncOutcome? =
+    when {
+        follows > 0L && earlier != null && earlier.at >= follows -> mergedOutcome(earlier, own, triedIds)
+        own.ok && own.tried == 0 && earlier != null && earlier.ok && !earlier.interrupted && earlier.failed > 0 ->
+            mergedOutcome(earlier, own, triedIds)
+        followUp && own.ok && own.tried == 0 -> null
+        else -> own
+    }
 
 internal val Response.retryAfterSeconds: Long?
     get() =

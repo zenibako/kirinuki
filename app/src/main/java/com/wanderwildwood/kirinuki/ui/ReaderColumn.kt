@@ -21,14 +21,19 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.structuralEqualityPolicy
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -36,7 +41,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.wanderwildwood.kirinuki.ui.compose.components.LineFence
+import com.wanderwildwood.kirinuki.ui.compose.theme.LocalTypographySettings
 import kotlinx.coroutines.launch
+import kotlin.coroutines.coroutineContext
 
 // The same file in every app of this shop, apart from its package line.
 
@@ -73,6 +81,12 @@ import kotlinx.coroutines.launch
  * already showing, its first row at the very top, calls it once for that swipe, so the list can
  * ask for its rows again. Left null, as in a list that lives only on the phone, that swipe does
  * nothing, as it always did. Saying what the pull set going is the caller's, in words.
+ *
+ * A turn back opens the page a turn forward came from (1 Dec 2026, see ReaderTrail.kt): the list
+ * keeps the page starts it showed going forward, for the swipe, the keys and the edges alike. They
+ * are dropped when the list changes size or row count, when the text size or typeface changes, when
+ * [pageKey] changes (the caller's word that the text is another: an article, the full text), on a
+ * jump ([dropReaderTrail]) and at the top.
  */
 @Composable
 fun ReaderColumn(
@@ -84,6 +98,7 @@ fun ReaderColumn(
     @Suppress("UNUSED_PARAMETER") isScrollbarVisible: Boolean = false,
     onPullAtTop: (() -> Unit)? = null,
     rowStep: (() -> Float?)? = null,
+    pageKey: Any? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -98,12 +113,43 @@ fun ReaderColumn(
     val pages by remember(state) { derivedStateOf { state.overflows() } }
     val spread by remember(state) { derivedStateOf(structuralEqualityPolicy()) { state.spread() } }
 
+    // The page starts shown going forward, so a turn back opens the page turned on from. Known to
+    // the keys and edges through the list, as the line fence is.
+    val trail = rememberSaveable(saver = ReaderTrailSaver) { ReaderTrail() }
+    DisposableEffect(state, trail) {
+        ReaderTrail.attach(state, trail)
+        onDispose { ReaderTrail.detach(state, trail) }
+    }
+    // Other text, or text of another size or face, has other page starts. Not on the first pass,
+    // so a trail brought back after the app was put away is kept until it is shown wrong.
+    val textKey = listOf(LocalTypographySettings.current, LocalDensity.current.density, LocalDensity.current.fontScale, pageKey)
+    val lastTextKey = remember(trail) { arrayOfNulls<Any>(1) }
+    LaunchedEffect(trail, textKey) {
+        val changed = lastTextKey[0] != null && lastTextKey[0] != textKey
+        if (changed) trail.clear()
+        lastTextKey[0] = textKey
+        // Inside a row taller than the screen, the same offset now cuts through a line.
+        if (changed) state.settleOnLine()
+    }
+    LaunchedEffect(state, trail) {
+        var lastWidth = 0
+        snapshotFlow { Triple(state.layoutInfo.viewportSize.width, state.layoutInfo.viewportSize.height, state.rowCount()) }
+            .collect { (w, h, count) ->
+                trail.sized(w, h, count)
+                // Narrower or wider, a tall row's lines break elsewhere: the same as a size change.
+                val rewrapped = lastWidth > 0 && w > 0 && w != lastWidth
+                if (w > 0) lastWidth = w
+                if (rewrapped) state.settleOnLine()
+            }
+    }
+
     LaunchedEffect(state) {
         // The tail at the top is a blank page: the rows under it were taken away, or something
         // scrolled past the end. Go back to the last page of rows.
         snapshotFlow { state.layoutInfo.visibleItemsInfo.firstOrNull()?.key == TAIL }
             .collect { blank ->
                 if (blank) {
+                    ReaderTrail.of(state)?.clear()
                     state.scrollToItem(state.layoutInfo.totalItemsCount - 1)
                     state.pageBack()
                 }
@@ -225,6 +271,10 @@ private fun LazyListState.spread(): Spread? {
     val cut = rows.firstOrNull { it.offset + it.size > bottom } ?: return null
     // A row taller than the screen, read a screen at a time, has nothing whole above it.
     if (cut.offset <= 0) return null
+    // A row taller than the screen never fits whole on any page, so holding it back only left
+    // the page blank under the rows above it (show notes in one block opened on the title alone).
+    // It starts where it comes, and the line the foot cuts is covered as in any tall row.
+    if (cut.size > bottom) return null
     val whole = rows.filter { it.index < cut.index && it.offset >= 0 }
     // Nothing whole above it, but the foot of a row too tall for one screen is: the page
     // opens on what is left of that row, and the row that follows cannot be drawn half, or
@@ -289,41 +339,64 @@ private class SpreadScope(
     }
 }
 
+private val ReaderTrailSaver: Saver<ReaderTrail, IntArray> = Saver(save = { it.save() }, restore = { ReaderTrail.restore(it) })
+
+/** The page as laid out, the blank tail left out (see [ReaderPage]). */
+private fun LazyListState.readerPage(): ReaderPage =
+    ReaderPage(rows().map { ReaderRow(it.index, it.offset, it.offset + it.size) }, layoutInfo.viewportSize.height, rowCount())
+
+/** Where the page opens now (see [ReaderStart]). */
+private fun LazyListState.readerStart(): ReaderStart = ReaderStart(firstVisibleItemIndex, firstVisibleItemScrollOffset)
+
+/**
+ * The list was moved by something other than a page turn (a link to a place in the page, the
+ * voice jumping ahead): from where it lands, a turn back is worked out as before.
+ */
+internal fun LazyListState.dropReaderTrail() {
+    ReaderTrail.of(this)?.clear()
+}
+
 /** The first row that did not fit, brought to the top. [through] is the [ReaderColumn]'s `rowStep`. */
-internal suspend fun LazyListState.pageForward(through: (() -> Float?)? = null) {
-    val bottom = layoutInfo.viewportSize.height
-    val rows = rows()
-    if (rows.isEmpty()) return
-    val cut = rows.firstOrNull { it.offset + it.size > bottom }
-    when {
-        // The rows on screen fill it exactly: the next page opens on the row after them, if
-        // there is one; if not, this is the last page.
-        cut == null -> {
-            val next = rows.last().index + 1
-            if (next < rowCount()) scrollToItem(next)
-        }
-        // One row taller than the screen: through it a page at a time, from the first line the
-        // foot cut where that is known, or else a screen.
-        cut.offset <= 0 -> scrollBy(through?.invoke()?.takeIf { it > 0f && it < bottom } ?: bottom.toFloat())
-        else -> scrollToItem(cut.index)
-    }
+internal suspend fun LazyListState.pageForward(through: (() -> Float?)? = null) = readerForwardOn(
+    ReaderTrail.of(this),
+    page = { readerPage() },
+    here = { readerStart() },
+    step = { through?.invoke() },
+    toRow = { index, offset -> scrollToItem(index, offset) },
+    byPixels = { px -> scrollBy(px) },
+)
+
+/**
+ * Back a page: to the page a turn forward came from, when the list is where that turn left it
+ * (see ReaderTrail.kt); otherwise the row before the top one comes to rest whole at the foot, with
+ * as many whole rows above it as fit.
+ */
+internal suspend fun LazyListState.pageBack() {
+    readerBackOn(
+        ReaderTrail.of(this),
+        page = { readerPage() },
+        here = { readerStart() },
+        toRow = { index, offset -> scrollToItem(index, offset) },
+        byPixels = { px -> scrollBy(px) },
+    )
+    settleOnLine()
 }
 
 /**
- * Back a page: the row before the top one comes to rest whole at the foot, with as many whole
- * rows above it as fit.
+ * A page that opens inside a row, partway through a line of it (a turn back to an offset in a row
+ * taller than the screen, made at another text size or width), moves up to that line's start so the
+ * line shows whole (see [readerLineSettle]). The lines are the reader's [LineFence]; without one, or
+ * at a row's top, nothing moves.
  */
-internal suspend fun LazyListState.pageBack() {
-    if (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0) return
-    val from = firstVisibleItemIndex
-    scrollBy(-layoutInfo.viewportSize.height.toFloat())
-    // A row cut by the top edge waits for the page before; unless it is the one row being
-    // gone back to, taller than the screen, or it is cut by no more than the room left under
-    // that row. A spaced list leaves its gap there, and the row still fits whole.
-    val cut = firstVisibleItemScrollOffset
-    if (cut > 0 && firstVisibleItemIndex + 1 < from) {
-        val before = layoutInfo.visibleItemsInfo.firstOrNull { it.index == from - 1 }
-        val room = before?.let { layoutInfo.viewportSize.height - (it.offset + it.size) } ?: 0
-        scrollToItem(if (cut <= room) firstVisibleItemIndex else firstVisibleItemIndex + 1)
-    }
+internal suspend fun LazyListState.settleOnLine() {
+    if (firstVisibleItemScrollOffset <= 0) return
+    val fence = LineFence.of(this) ?: return
+    // The fence hears where the lines are when they are placed, after the move: wait for that.
+    if (coroutineContext[MonotonicFrameClock] == null) return
+    repeat(2) { withFrameNanos { } }
+    if (firstVisibleItemScrollOffset <= 0) return
+    val px = readerLineSettle(fence.lines.values.asSequence().flatten(), fence.viewTop) ?: return
+    val from = readerStart()
+    scrollBy(px)
+    ReaderTrail.of(this)?.moved(from, readerStart())
 }

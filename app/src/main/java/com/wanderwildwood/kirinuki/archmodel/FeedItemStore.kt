@@ -26,6 +26,7 @@ import com.wanderwildwood.kirinuki.db.room.ID_UNSET
 import com.wanderwildwood.kirinuki.db.room.upsertFeedItems
 import com.wanderwildwood.kirinuki.model.PREVIEW_COLUMNS
 import com.wanderwildwood.kirinuki.model.PreviewItem
+import com.wanderwildwood.kirinuki.model.ContinueEpisode
 import com.wanderwildwood.kirinuki.model.FeedListItem
 import com.wanderwildwood.kirinuki.model.FeedListFilter
 import kotlinx.coroutines.Dispatchers
@@ -403,6 +404,9 @@ class FeedItemStore(
         )
 
     suspend fun getArticle(id: Long): FeedItemWithFeed? = dao.getFeedItem(id)
+
+    suspend fun getEpisodesToContinue(ids: List<Long>): List<ContinueEpisode> =
+        if (ids.isEmpty()) emptyList() else dao.loadEpisodesToContinue(ids)
 
     suspend fun getEpisodeIdsInFeed(
         feedId: Long,

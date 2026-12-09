@@ -32,6 +32,8 @@ import com.wanderwildwood.kirinuki.model.FeedListItem
 import com.wanderwildwood.kirinuki.model.FeedListFilter
 import com.wanderwildwood.kirinuki.model.emptyFeedListFilter
 import com.wanderwildwood.kirinuki.podcast.EpisodeButtons
+import com.wanderwildwood.kirinuki.podcast.EpisodePlace
+import com.wanderwildwood.kirinuki.podcast.nextToPlayId
 import com.wanderwildwood.kirinuki.podcast.neighborEpisodeId
 import com.wanderwildwood.kirinuki.util.Either
 import com.wanderwildwood.kirinuki.util.addDynamicShortcutToFeed
@@ -254,11 +256,33 @@ class Repository(
 
     fun setEpisodeButtons(value: EpisodeButtons) = settingsStore.setEpisodeButtons(value)
 
+    val playNextEpisode: StateFlow<Boolean> = settingsStore.playNextEpisode
+
+    fun setPlayNextEpisode(value: Boolean) = settingsStore.setPlayNextEpisode(value)
+
+    val episodesPlace: StateFlow<EpisodePlace> = settingsStore.episodesPlace
+
+    fun setEpisodesPlace(value: EpisodePlace) = settingsStore.setEpisodesPlace(value)
+
     /**
      * The episode after or before [itemId] in its show, in the order the show's list has them
      * and leaving out played ones when the list does. Null at either end.
      */
     suspend fun episode(itemId: Long): FeedItemWithFeed? = feedItemStore.loadFeedItemWithFeed(itemId)
+
+    /**
+     * The episode to play when [itemId] ends: the next in the show's list order that is not
+     * played yet, whatever the list is set to show. Null when there is none.
+     */
+    suspend fun nextEpisodeToPlay(itemId: Long): FeedItemWithFeed? {
+        val feedId = feedItemStore.getArticle(itemId)?.feedId ?: return null
+        val shown = feedItemStore.getEpisodeIdsInFeed(feedId = feedId, currentId = itemId, unplayedOnly = false)
+        val unplayed = feedItemStore.getEpisodeIdsInFeed(feedId = feedId, currentId = itemId, unplayedOnly = true).toSet()
+        val ordered =
+            if (settingsStore.currentSorting.value == SortingOptions.NEWEST_FIRST) shown else shown.asReversed()
+        val id = nextToPlayId(ordered, itemId) { it !in unplayed } ?: return null
+        return feedItemStore.loadFeedItemWithFeed(id)
+    }
 
     suspend fun neighborEpisode(
         itemId: Long,
@@ -359,7 +383,9 @@ class Repository(
                         val startedAt = value ?: Instant.EPOCH
                         val remaining =
                             SYNC_SETTLE_SECONDS - Duration.between(startedAt, Instant.now()).seconds
-                        if (remaining <= 0) {
+                        // More than the whole settle time left means the stamp is in the future: the
+                        // clock was set back since. That is no sync, and waiting it out could take days.
+                        if (remaining <= 0 || remaining > SYNC_SETTLE_SECONDS) {
                             emit(false)
                         } else {
                             emit(true)
@@ -454,6 +480,9 @@ class Repository(
             }
 
     suspend fun getFeed(feedId: Long): Feed? = feedStore.getFeed(feedId)
+
+    /** Feeds not one item has been fetched for yet; see [FeedDao.getFeedsWithNothingFetched]. */
+    fun getFeedsWithNothingFetched(): Flow<List<FeedTitle>> = feedStore.getFeedsWithNothingFetched()
 
     suspend fun getFeed(url: URL): Feed? = feedStore.getFeed(url)
 
@@ -694,11 +723,33 @@ class Repository(
     val allTags: Flow<List<String>> = feedStore.allTags
 
     fun getPagedNavDrawerItems(): Flow<PagingData<FeedUnreadCount>> =
-        combine(expandedTags, episodesInAllFeeds(), settingsStore.showPodcasts) { tags, includePodcasts, on ->
-            Triple(tags, includePodcasts, on)
-        }.flatMapLatest { (tags, includePodcasts, on) ->
-            feedStore.getPagedNavDrawerItems(tags, includePodcasts, on)
+        combine(expandedTags, episodesInAllFeeds(), settingsStore.showPodcasts, settingsStore.mainPageShows) { tags, includePodcasts, on, shows ->
+            DrawerQuery(tags, includePodcasts, on, shows)
+        }.flatMapLatest { q ->
+            // With podcasts off there is no Podcasts row to show or hide, so the main page shows
+            // everything whatever Main page shows was left at: Podcasts only would be empty.
+            val shows = if (q.podcastsOn) q.shows else MainPageShows.EVERYTHING
+            feedStore.getPagedNavDrawerItems(
+                expandedTags = q.tags,
+                includePodcasts = q.includePodcasts,
+                podcastsOn = q.podcastsOn,
+                showPodcasts = shows.showsPodcasts,
+                showArticles = shows.showsArticles,
+            )
         }
+
+    private data class DrawerQuery(
+        val tags: Set<String>,
+        val includePodcasts: Boolean,
+        val podcastsOn: Boolean,
+        val shows: MainPageShows,
+    )
+
+    suspend fun getEpisodesToContinue(ids: List<Long>) = feedItemStore.getEpisodesToContinue(ids)
+
+    val mainPageShows: StateFlow<MainPageShows> = settingsStore.mainPageShows
+
+    fun setMainPageShows(value: MainPageShows) = settingsStore.setMainPageShows(value)
 
     /**
      * Whether All feeds holds episodes: when asked for, and always once podcasts are off, as
@@ -926,6 +977,12 @@ class Repository(
 
     fun setSyncOutcome(outcome: SyncOutcome) {
         sessionStore.setSyncOutcome(outcome)
+    }
+
+    val syncProgress: StateFlow<SyncProgress?> = sessionStore.syncProgress
+
+    fun setSyncProgress(progress: SyncProgress?) {
+        sessionStore.setSyncProgress(progress)
     }
 
     /**

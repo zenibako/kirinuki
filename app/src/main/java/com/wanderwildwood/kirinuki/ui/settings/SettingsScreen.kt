@@ -29,10 +29,12 @@ import com.mudita.mmd.components.switcher.SwitchMMD
 import com.mudita.mmd.components.text.TextMMD
 import com.wanderwildwood.kirinuki.ui.compose.components.HouseTopBar
 import com.wanderwildwood.kirinuki.R
+import com.wanderwildwood.kirinuki.archmodel.MainPageShows
 import com.wanderwildwood.kirinuki.ui.compose.components.BarTitle
 import com.wanderwildwood.kirinuki.archmodel.SyncFrequency
 import com.wanderwildwood.kirinuki.model.DownloadedArticles
 import com.wanderwildwood.kirinuki.podcast.EpisodeButtons
+import com.wanderwildwood.kirinuki.podcast.EpisodePlace
 import com.wanderwildwood.kirinuki.podcast.EpisodeService
 import com.wanderwildwood.kirinuki.ui.PagedColumn
 import com.wanderwildwood.kirinuki.ui.compose.components.BarAction
@@ -64,8 +66,12 @@ fun SettingsScreen(
     val syncOnlyOnWifi by viewModel.syncOnlyOnWifi.collectAsStateWithLifecycle()
     val episodesOnlyOnWifi by viewModel.episodesOnlyOnWifi.collectAsStateWithLifecycle()
     val episodeButtons by viewModel.episodeButtons.collectAsStateWithLifecycle()
+    val playNextEpisode by viewModel.playNextEpisode.collectAsStateWithLifecycle()
+    val episodesPlace by viewModel.episodesPlace.collectAsStateWithLifecycle()
+    val cardMounted by viewModel.cardMounted.collectAsStateWithLifecycle()
     val showPodcasts by viewModel.showPodcasts.collectAsStateWithLifecycle()
     val podcastsInAllFeeds by viewModel.podcastsInAllFeeds.collectAsStateWithLifecycle()
+    val mainPageShows by viewModel.mainPageShows.collectAsStateWithLifecycle()
     val turnWithPhone by viewModel.turnWithPhone.collectAsStateWithLifecycle()
     val syncOnlyWhenCharging by viewModel.syncOnlyWhenCharging.collectAsStateWithLifecycle()
     val syncFrequency by viewModel.syncFrequency.collectAsStateWithLifecycle()
@@ -82,6 +88,7 @@ fun SettingsScreen(
     val hasDuraSpeed = remember(context) { DuraSpeed.isPresent(context) }
     var aboutOpen by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { viewModel.countDownloadedArticles() }
+    LaunchedEffect(Unit) { viewModel.checkCard() }
 
 
     Scaffold(
@@ -142,6 +149,35 @@ fun SettingsScreen(
                         onCheckedChange = viewModel::setEpisodesOnlyOnWifi,
                     )
                 }
+                // Only with a card in the slot: without one there is nothing to choose.
+                if (cardMounted) {
+                    item {
+                        ChoiceRow(
+                            title = stringResource(R.string.episodes_saved_where),
+                            value =
+                                stringResource(
+                                    when (episodesPlace) {
+                                        EpisodePlace.PHONE -> R.string.episodes_saved_phone
+                                        EpisodePlace.CARD -> R.string.episodes_saved_card
+                                    },
+                                ),
+                            note = stringResource(R.string.episodes_saved_where_summary),
+                            onClick = {
+                                viewModel.setEpisodesPlace(
+                                    if (episodesPlace == EpisodePlace.PHONE) EpisodePlace.CARD else EpisodePlace.PHONE,
+                                )
+                            },
+                        )
+                    }
+                }
+                item {
+                    SwitchRow(
+                        title = stringResource(R.string.play_next_episode),
+                        subtitle = stringResource(R.string.play_next_episode_summary),
+                        checked = playNextEpisode,
+                        onCheckedChange = viewModel::setPlayNextEpisode,
+                    )
+                }
                 // Two choices, so a tap turns it over; the line under it says what a press and a
                 // long press do in the one chosen.
                 item {
@@ -178,6 +214,33 @@ fun SettingsScreen(
                         subtitle = stringResource(R.string.podcasts_in_all_feeds_summary),
                         checked = podcastsInAllFeeds,
                         onCheckedChange = viewModel::setPodcastsInAllFeeds,
+                    )
+                }
+            }
+            // Podcasts or articles only means nothing with podcasts off: there is only one kind.
+            if (showPodcasts) {
+                // Three choices, so a tap goes to the next; the line under it says what the one
+                // chosen leaves out.
+                item {
+                    ChoiceRow(
+                        title = stringResource(R.string.main_page_shows),
+                        value =
+                            stringResource(
+                                when (mainPageShows) {
+                                    MainPageShows.EVERYTHING -> R.string.main_page_everything
+                                    MainPageShows.PODCASTS -> R.string.main_page_podcasts
+                                    MainPageShows.ARTICLES -> R.string.main_page_articles
+                                },
+                            ),
+                        note =
+                            stringResource(
+                                when (mainPageShows) {
+                                    MainPageShows.EVERYTHING -> R.string.main_page_everything_summary
+                                    MainPageShows.PODCASTS -> R.string.main_page_podcasts_summary
+                                    MainPageShows.ARTICLES -> R.string.main_page_articles_summary
+                                },
+                            ),
+                        onClick = { viewModel.setMainPageShows(mainPageShows.next()) },
                     )
                 }
             }

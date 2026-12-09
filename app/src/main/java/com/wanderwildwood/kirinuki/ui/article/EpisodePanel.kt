@@ -23,6 +23,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -102,10 +103,14 @@ fun EpisodePanel(
     // The download service is another process: nothing is asked of it on the main thread.
     // Unknown (null) until the first tick below has asked, a moment after the panel opens.
     var download by remember { mutableStateOf<DownloadState?>(null) }
+    // Whether the kept copy is on the SD card, asked with the state (it reads the volumes).
+    var keptOnCard by remember { mutableStateOf(false) }
     var downloadBusy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var removeArmed by rememberArmedFlag()
     var chaptersOpen by remember { mutableStateOf(false) }
+    // Where a drag along the progress bar would jump to; the time line shows it until the finger lifts.
+    var dragMs by remember { mutableStateOf<Long?>(null) }
     var transcriptOpen by remember { mutableStateOf(false) }
     // Which chapter and which line the sound is at. Derived, so what reads them is drawn again
     // when the answer changes, not every second as the position does.
@@ -114,8 +119,12 @@ fun EpisodePanel(
 
     // A tap on a chapter or a line: on the playing episode it seeks; on one not loaded it sets
     // the place Play will start from.
+    // Read when called, not when this function was made: a seek handed down to the bar keeps
+    // the function from the panel's first drawing, when the controller was still connecting.
+    val currentController by rememberUpdatedState(controller)
+
     fun seekToMs(ms: Long) {
-        val c = controller
+        val c = currentController
         if (c != null && isThis) {
             c.seekTo(ms)
         } else {
@@ -146,7 +155,11 @@ fun EpisodePanel(
             if (sleepAt > 0L && nowSleepAt == 0L) sleepChoice = 0
             sleepAt = nowSleepAt
             // The download service is another process: asked off the main thread.
-            download = withContext(Dispatchers.IO) { store.downloadState(episode.itemId) }
+            withContext(Dispatchers.IO) {
+                val state = store.downloadState(episode.itemId)
+                keptOnCard = state == DownloadState.Kept && store.onCard(episode.itemId)
+                download = state
+            }
             delay(TICK_MS)
         }
     }
@@ -205,7 +218,8 @@ fun EpisodePanel(
                     if (failed) {
                         stringResource(R.string.episode_failed)
                     } else {
-                        clockLine(positionMs, durationMs, finished, isThis)
+                        dragMs?.let { stringResource(R.string.episode_position_of, it.asClock(), durationMs.asClock()) }
+                            ?: clockLine(positionMs, durationMs, finished, isThis)
                     },
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.weight(1f),
@@ -224,10 +238,16 @@ fun EpisodePanel(
                             DownloadState.Kept ->
                                 if (removeArmed) {
                                     stringResource(R.string.episode_remove_armed)
+                                } else if (keptOnCard) {
+                                    stringResource(R.string.episode_kept_card)
                                 } else {
                                     stringResource(R.string.episode_kept)
                                 }
                             DownloadState.Failed -> stringResource(R.string.episode_download_failed)
+                            is DownloadState.NoRoom ->
+                                stringResource(
+                                    if (d.onCard) R.string.episode_no_room_card else R.string.episode_no_room_phone,
+                                )
                         },
                     style = MaterialTheme.typography.bodyLarge,
                     maxLines = 1,
@@ -249,14 +269,17 @@ fun EpisodePanel(
                             }
                             when (download) {
                                 null -> Unit
-                                DownloadState.None, DownloadState.Failed ->
+                                DownloadState.None, DownloadState.Failed, is DownloadState.NoRoom ->
                                     ask {
                                         if (store.download(episode.itemId, episode.url, episode.title, onlyOnWifi)) {
                                             // Chapters and transcript go with the sound, so they open offline too.
                                             onKeepExtras()
                                             store.downloadState(episode.itemId)
                                         } else {
-                                            DownloadState.Failed
+                                            // Too little room is its own answer; anything else
+                                            // is a download that could not be started.
+                                            store.downloadState(episode.itemId).takeIf { it is DownloadState.NoRoom }
+                                                ?: DownloadState.Failed
                                         }
                                     }
                                 is DownloadState.Downloading, DownloadState.WaitingForWifi ->
@@ -280,6 +303,17 @@ fun EpisodePanel(
                         },
                 )
             }
+        }
+
+        if (durationMs > 0L && !failed) {
+            EpisodeSeekBar(
+                positionMs = if (finished) durationMs else positionMs,
+                durationMs = durationMs,
+                description = stringResource(R.string.episode_seek_bar),
+                onDragAt = { dragMs = it },
+                onSeek = ::seekToMs,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
         }
 
         if (extras.hasChapters || extras.hasTranscript) {

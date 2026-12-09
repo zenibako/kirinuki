@@ -7,9 +7,19 @@ import androidx.paging.cachedIn
 import com.wanderwildwood.kirinuki.archmodel.Repository
 import com.wanderwildwood.kirinuki.base.DIAwareViewModel
 import com.wanderwildwood.kirinuki.background.runOnceRssSync
+import android.app.Application
+import com.wanderwildwood.kirinuki.model.DownloadedArticles
 import com.wanderwildwood.kirinuki.model.FeedListItem
+import com.wanderwildwood.kirinuki.podcast.EpisodeStore
+import com.wanderwildwood.kirinuki.podcast.StartedEpisode
+import com.wanderwildwood.kirinuki.util.FilePathProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import java.time.Instant
 import org.kodein.di.DI
@@ -20,9 +30,35 @@ class ArticleListViewModel(
 ) : DIAwareViewModel(di) {
     private val repository: Repository by instance()
     private val localFolderSync: LocalFolderSync by instance()
+    private val app: Application by instance()
+    private val filePathProvider: FilePathProvider by instance()
+    private val feedFailures: com.wanderwildwood.kirinuki.archmodel.FeedFailures by instance()
 
     val items: Flow<PagingData<FeedListItem>> =
         repository.getCurrentFeedListItems().cachedIn(viewModelScope)
+
+    /**
+     * The items that work with the radio off: an episode whose sound is on the phone, an
+     * article whose whole text is. Read from the folders, so it is asked for again whenever
+     * the list or the screen changes. Both kinds are item ids, so one set holds them.
+     */
+    suspend fun onPhoneIds(): Set<Long> =
+        withContext(Dispatchers.IO) {
+            EpisodeStore(app).keptIds() + DownloadedArticles.ids(filePathProvider.fullArticleDir)
+        }
+
+    /**
+     * Where each started episode was left, by item id, for the place on its row. The same
+     * episodes as the main page's Continue section: one finished, marked played, blocked or
+     * deleted is left out. Read from the episode store, so asked again like [onPhoneIds].
+     */
+    suspend fun startedPlaces(): Map<Long, StartedEpisode> =
+        withContext(Dispatchers.IO) {
+            val started = EpisodeStore(app).started()
+            if (started.isEmpty()) return@withContext emptyMap()
+            val still = repository.getEpisodesToContinue(started.map { it.itemId }).map { it.id }.toSet()
+            started.filter { it.itemId in still }.associateBy { it.itemId }
+        }
 
     val screenTitle = repository.getScreenTitleForCurrentFeedOrTag()
 
@@ -30,8 +66,21 @@ class ArticleListViewModel(
 
     val syncOutcome = repository.syncOutcome
     val syncRunning = repository.syncWorkerRunning
+    val syncProgress = repository.syncProgress
 
     val currentFeedAndTag: StateFlow<Pair<Long, String>> = repository.currentFeedAndTag
+
+    /** Whether the open feed has never been fetched: added or imported, waiting for its first sync. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val neverFetched: Flow<Boolean> =
+        combine(repository.currentFeedAndTag, repository.syncOutcome) { (feedId, _), _ -> feedId }
+            .mapLatest { feedId -> feedId > 0 && repository.getFeed(feedId)?.lastSync == Instant.EPOCH }
+
+    /** Why the open feed's last fetch failed, until it is next fetched; null on a list that is not one feed. */
+    val feedFailure: Flow<com.wanderwildwood.kirinuki.archmodel.FeedFailure?> =
+        combine(repository.currentFeedAndTag, feedFailures.all) { (feedId, _), all ->
+            if (feedId > 0) all[feedId] else null
+        }
 
     fun open(itemId: Long) = repository.setCurrentArticle(itemId)
 

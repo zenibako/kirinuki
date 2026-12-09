@@ -1,8 +1,8 @@
 # 切抜 kirinuki — Feeds
 
-A reader for the [Mudita Kompakt](https://mudita.com/products/kompakt/), built for its
-E Ink screen: text on paper, no images, and everything kept on the phone. Feeds, and the
-smolnet — Gemini, gopher and Spartan.
+A reader and podcast player for the [Mudita Kompakt](https://mudita.com/products/kompakt/),
+built for its E Ink screen: feeds as plain text, podcasts played under their show notes, and
+Gemini, gopher and Spartan alongside. No images, and everything kept on the phone.
 
 *Kirinuki* is 切抜 — a cutting, the thing you take out of a newspaper with scissors and
 keep. 切 (to cut), 抜 (to take out). It is what this is: pieces cut from somewhere else and
@@ -14,7 +14,7 @@ Mudita's MMD design system.
 
 | | |
 |---|---|
-| ![The feeds: podcasts kept apart, a gemlog among them](screenshots/1-feeds.png) | ![Everything, whichever protocol it came over](screenshots/2-articles.png) |
+| ![The feeds, podcasts and reading kept apart](screenshots/1-feeds.png) | ![A feed's articles](screenshots/2-articles.png) |
 | ![An article, with Read aloud](screenshots/3-article.png) | ![A capsule, over Gemini](screenshots/4-capsule.png) |
 
 ## What it is

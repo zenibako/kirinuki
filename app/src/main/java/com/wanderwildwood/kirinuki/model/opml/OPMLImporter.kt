@@ -7,6 +7,7 @@ import com.wanderwildwood.kirinuki.archmodel.darkThemePreferenceFromString
 import com.wanderwildwood.kirinuki.archmodel.feedItemStyleFromString
 import com.wanderwildwood.kirinuki.archmodel.itemOpenerFromString
 import com.wanderwildwood.kirinuki.archmodel.linkOpenerFromString
+import com.wanderwildwood.kirinuki.archmodel.mainPageShowsFromString
 import com.wanderwildwood.kirinuki.archmodel.sortingOptionsFromString
 import com.wanderwildwood.kirinuki.archmodel.swipeAsReadFromString
 import com.wanderwildwood.kirinuki.archmodel.syncFrequencyFromString
@@ -20,6 +21,9 @@ import kotlinx.coroutines.flow.first
 import org.kodein.di.DI
 import org.kodein.di.DIAware
 import org.kodein.di.instance
+import com.wanderwildwood.kirinuki.net.sameFeedAddresses
+import java.net.MalformedURLException
+import java.net.URL
 
 open class OPMLImporter(
     override val di: DI,
@@ -30,10 +34,13 @@ open class OPMLImporter(
     private val filePathProvider: FilePathProvider by instance()
 
     override suspend fun saveFeed(feed: Feed) {
-        val existing = feedDao.loadFeedWithUrl(feed.url)
+        // http or https, a slash at the end or not: the same feed, not a second one.
+        val existing = feedDao.loadFeedWithSameAddress(feed.url)
         // Don't want to remove existing feed on OPML imports
         if (existing != null) {
-            feedDao.updateFeed(feed.copy(id = existing.id))
+            // It keeps the address it was followed at, and when it was last fetched: an import
+            // that only repeats a feed is not a reason to fetch it again.
+            feedDao.updateFeed(feed.copy(id = existing.id, url = existing.url, lastSync = existing.lastSync))
         } else {
             feedDao.insertFeed(feed)
         }
@@ -72,6 +79,7 @@ open class OPMLImporter(
             UserSettings.SETTING_SYNC_ONLY_WIFI -> settingsStore.setSyncOnlyOnWifi(value.toBoolean())
             UserSettings.SETTING_EPISODES_ONLY_WIFI -> settingsStore.setEpisodesOnlyOnWifi(value.toBoolean())
             UserSettings.SETTING_PODCASTS_IN_ALL_FEEDS -> settingsStore.setPodcastsInAllFeeds(value.toBoolean())
+            UserSettings.SETTING_MAIN_PAGE_SHOWS -> settingsStore.setMainPageShows(mainPageShowsFromString(value))
             UserSettings.SETTING_SHOW_PODCASTS -> settingsStore.setShowPodcasts(value.toBoolean())
             UserSettings.SETTING_PODCASTS_UNPLAYED_ONLY -> settingsStore.setPodcastsUnplayedOnly(value.toBoolean())
             UserSettings.SETTING_SYNC_FREQ ->
@@ -151,6 +159,21 @@ open class OPMLImporter(
                 settingsStore.addBlocklistPattern(it)
             }
     }
+}
+
+/** The feed followed at [url] or at the same address written another way ([sameFeedAddresses]), if any. */
+suspend fun FeedDao.loadFeedWithSameAddress(url: URL): Feed? {
+    loadFeedWithUrl(url)?.let { return it }
+    for (other in sameFeedAddresses(url.toString()).drop(1)) {
+        val otherUrl =
+            try {
+                URL(other)
+            } catch (e: MalformedURLException) {
+                continue
+            }
+        loadFeedWithUrl(otherUrl)?.let { return it }
+    }
+    return null
 }
 
 private const val LOG_TAG = "KIRINUKI_OMPLIMPORT"

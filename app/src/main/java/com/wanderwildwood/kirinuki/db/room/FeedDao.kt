@@ -191,7 +191,10 @@ interface FeedDao {
                 group by feed_id
             )
             -- no podcasts, no Podcasts row: its sum over nothing is null
-            where (id is not $ID_PODCASTS and id is not $ID_READING) or unread_count is not null
+            where ((id is not $ID_PODCASTS and id is not $ID_READING) or unread_count is not null)
+            -- Main page shows setting, the Podcasts row and its shows are section 1, sort 1 and 2
+            and (:showPodcasts or not (sort_section = 1 and sort_tag_or_feed in (1, 2)))
+            and (:showArticles or (sort_section = 1 and sort_tag_or_feed in (1, 2)))
             -- sort them
             order by sort_section, tag, sort_tag_or_feed, display_title collate nocase
         """,
@@ -200,6 +203,8 @@ interface FeedDao {
         expandedTags: Set<String>,
         includePodcasts: Boolean,
         podcastsOn: Boolean,
+        showPodcasts: Boolean,
+        showArticles: Boolean,
     ): PagingSource<Int, FeedUnreadCount>
 
     @Query("UPDATE feeds SET notify = :notify WHERE id IS :id")
@@ -244,6 +249,22 @@ interface FeedDao {
 
     @Query("SELECT $COL_ID, $COL_TITLE, $COL_CUSTOM_TITLE FROM feeds ORDER BY $COL_TITLE COLLATE NOCASE")
     fun getAllFeedTitles(): Flow<List<FeedTitle>>
+
+    /**
+     * Feeds with nothing fetched yet: not one item. Whether one is a podcast is only known from its
+     * items, so these are shown apart under "Podcasts only" rather than not at all. The saved
+     * pages and the folders on the phone (both at a .kirinuki.invalid address) are not fetched.
+     */
+    @Query(
+        """
+        SELECT $COL_ID, $COL_TITLE, $COL_CUSTOM_TITLE
+        FROM feeds
+        WHERE NOT EXISTS (SELECT 1 FROM feed_items WHERE feed_items.feed_id = feeds.id)
+        AND url NOT LIKE '%.kirinuki.invalid/%'
+        ORDER BY $COL_TITLE COLLATE NOCASE
+        """,
+    )
+    fun getFeedsWithNothingFetched(): Flow<List<FeedTitle>>
 
     // Not filtering on currently_syncing so the refresh indicator doesn't go up and down due to
     // single threaded sync.

@@ -23,26 +23,33 @@ class KirinukiGoItem(
     }
 
     /**
-     * Potentially with HTML
+     * Potentially with HTML. The fullest text the item carries: many podcast hosts put a short
+     * teaser in description and the whole show notes in itunes:summary or content:encoded.
      */
     val content: String by lazy {
-        sequence {
-            if (goItem.content?.isNotBlank() == true) {
-                yield(goItem.content)
-            }
+        val candidates =
+            sequence {
+                if (goItem.content?.isNotBlank() == true) {
+                    yield(goItem.content)
+                }
 
-            if (goItem.description?.isNotBlank() == true) {
-                yield(goItem.description)
-            }
+                if (goItem.description?.isNotBlank() == true) {
+                    yield(goItem.description)
+                }
 
-            goItem.extensions?.entries?.forEach { (_, value) ->
-                value.entries.forEach { (_, value) ->
-                    value.forEach { extension ->
-                        recursiveExtensionMediaDescription(extension)
+                if (goItem.iTunesExt?.summary?.isNotBlank() == true) {
+                    yield(goItem.iTunesExt.summary)
+                }
+
+                goItem.extensions?.entries?.forEach { (_, value) ->
+                    value.entries.forEach { (_, value) ->
+                        value.forEach { extension ->
+                            recursiveExtensionMediaDescription(extension)
+                        }
                     }
                 }
-            }
-        }.firstOrNull() ?: ""
+            }.toList()
+        paragraphed(fullestText(candidates))
     }
 
     val plainContent: String by lazy {
@@ -380,3 +387,35 @@ fun makeGoItem(
     updated = updated,
     updatedParsed = updatedParsed,
 )
+
+/**
+ * Show notes written as plain text (itunes:summary mostly is) keep their paragraphs. Read as HTML
+ * their line breaks are only spaces, and the notes ran together as one block taller than the
+ * screen. A blank line starts a paragraph, a single line break stays a line break. Text with any
+ * HTML tag in it is left as it came, and so is plain text without a line break.
+ */
+internal fun paragraphed(text: String): String {
+    if (HTML_TAG.containsMatchIn(text) || '\n' !in text) return text
+    val escaped = text.replace("\r\n", "\n").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return escaped
+        .split(BLANK_LINE)
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .joinToString("") { "<p>" + it.replace("\n", "<br>") + "</p>" }
+}
+
+private val HTML_TAG = Regex("<(/?[a-zA-Z][a-zA-Z0-9]*|!--)[^>]*>")
+private val BLANK_LINE = Regex("\\n[ \\t]*\\n\\s*")
+
+/**
+ * The candidate with the most text. Order breaks near-ties: a candidate earlier in the list
+ * wins unless a later one has clearly more words (a fifth more), so formatted content:encoded
+ * is not swapped for a plain description that only adds a footer line.
+ */
+internal fun fullestText(candidates: List<String>): String {
+    if (candidates.isEmpty()) return ""
+    val lengths = candidates.map { HtmlToPlainTextConverter().convert(it).trim().length }
+    val longest = lengths.max()
+    val index = lengths.indexOfFirst { it * 5 >= longest * 4 }
+    return candidates[index]
+}

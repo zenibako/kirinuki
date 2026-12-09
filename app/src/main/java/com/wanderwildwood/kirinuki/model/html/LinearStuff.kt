@@ -49,6 +49,19 @@ fun LinearElement.ids(): Set<String> =
         is LinearVideo -> ids
     }
 
+/**
+ * How much text this element shows, in characters, for guessing its height before it is laid out;
+ * null for one whose height its text does not give (a picture, a video, a sound).
+ */
+fun LinearElement.textWeight(): Int? =
+    when (this) {
+        is LinearText -> text.length
+        is LinearListItem -> content.sumOf { it.textWeight() ?: 0 }.takeIf { it > 0 }
+        is LinearBlockQuote -> content.sumOf { it.textWeight() ?: 0 }.takeIf { it > 0 }
+        is LinearTable -> null
+        is LinearImage, is LinearVideo, is LinearAudio -> null
+    }
+
 private fun LinearElement.collectImageUrls(target: MutableSet<String>) {
     when (this) {
         is LinearAudio,

@@ -31,6 +31,7 @@ import org.jsoup.nodes.Document
 import org.kodein.di.DI
 import org.kodein.di.DIAware
 import org.kodein.di.instance
+import com.wanderwildwood.kirinuki.archmodel.FailKind
 import java.io.IOException
 import java.net.MalformedURLException
 import java.net.URL
@@ -278,28 +279,21 @@ class FeedParser(
     fun parseFeedResponse(
         url: URL,
         responseBody: ResponseBody,
-    ): Either<FeedParserError, ParsedFeed> {
-        val primaryType = responseBody.contentType()?.type
-        val subType = responseBody.contentType()?.subtype ?: ""
-        return when {
-            primaryType == null || primaryType == "text" || subType.contains("json") || subType.contains("xml") ->
-                Either.catching(
-                    onCatch = { t ->
-                        RSSParseError(url = url.toString(), throwable = t)
-                    },
-                ) {
-                    parseFeedBytes(url, responseBody.bytesAtMost())
-                        ?: throw NullPointerException("Parsed feed is null")
-                }
+    ): Either<FeedParserError, ParsedFeed> = readFeedBody(url, responseBody).flatMap { parseFeedBody(url, it) }
 
-            else -> return Either.Left(
-                UnsupportedContentType(
-                    url = url.toString(),
-                    mimeType = responseBody.contentType().toString(),
-                ),
-            )
+    /** The feed in [body], a response body already read whole by [readFeedBody]. */
+    fun parseFeedBody(
+        url: URL,
+        body: ByteArray,
+    ): Either<FeedParserError, ParsedFeed> =
+        Either.catching(
+            onCatch = { t ->
+                RSSParseError(url = url.toString(), throwable = t)
+            },
+        ) {
+            parseFeedBytes(url, body)
+                ?: throw NullPointerException("Parsed feed is null")
         }
-    }
 
     /**
      * Takes body as bytes to handle encoding correctly
@@ -379,16 +373,57 @@ private fun GoPerson.asParsedAuthor() =
         avatar = null,
     )
 
+/**
+ * The whole body of a feed's response, as bytes, when its type could be a feed; read up to
+ * [MAX_FEED_BYTES]. A failure while reading is an [RSSParseError] carrying why, as it was when
+ * reading and parsing were one step.
+ */
+internal fun readFeedBody(
+    url: URL,
+    responseBody: ResponseBody,
+): Either<FeedParserError, ByteArray> {
+    val primaryType = responseBody.contentType()?.type
+    val subType = responseBody.contentType()?.subtype ?: ""
+    return when {
+        primaryType == null || primaryType == "text" || subType.contains("json") || subType.contains("xml") ->
+            Either.catching(
+                onCatch = { t ->
+                    RSSParseError(url = url.toString(), throwable = t)
+                },
+            ) {
+                responseBody.bytesAtMost()
+            }
+
+        else -> Either.Left(
+            UnsupportedContentType(
+                url = url.toString(),
+                mimeType = responseBody.contentType().toString(),
+            ),
+        )
+    }
+}
+
+/**
+ * [conditions] are request headers sent as they are (a feed's If-None-Match and If-Modified-Since,
+ * see FeedValidators); OkHttp leaves its own cache out of a request that carries them. [noCache]
+ * leaves the cache out too, so the server is asked with nothing to answer "not modified" to.
+ * Both left at their defaults, the request is the one this always made.
+ */
 suspend fun OkHttpClient.getResponse(
     url: URL,
     forceNetwork: Boolean = false,
+    conditions: List<Pair<String, String>> = emptyList(),
+    noCache: Boolean = false,
 ): Response {
     val request =
         Request
             .Builder()
             .url(url)
+            .apply { conditions.forEach { (name, value) -> header(name, value) } }
             .run {
-                if (forceNetwork) {
+                if (noCache) {
+                    cacheControl(CacheControl.Builder().noCache().build())
+                } else if (forceNetwork) {
                     cacheControl(
                         // Set a low max age to perform a conditional request, but preventing spamming the server
                         CacheControl.Builder().maxAge(1, TimeUnit.MINUTES).build(),
@@ -461,6 +496,11 @@ internal fun ResponseBody.stringAtMost(maxBytes: Long = MAX_FEED_BYTES): String 
     return buffer.asResponseBody(contentType(), buffer.size).string()
 }
 
+/** A body longer than the most this app reads, so that a reader can be told it is too large, not broken. */
+class FeedTooLargeException(
+    maxBytes: Long,
+) : IOException("Body larger than $maxBytes bytes")
+
 private fun ResponseBody.bufferedAtMost(maxBytes: Long): Buffer {
     val buffer = Buffer()
     use {
@@ -469,7 +509,7 @@ private fun ResponseBody.bufferedAtMost(maxBytes: Long): Buffer {
             if (source.read(buffer, 8_192) == -1L) break
         }
     }
-    if (buffer.size > maxBytes) throw IOException("Body larger than $maxBytes bytes")
+    if (buffer.size > maxBytes) throw FeedTooLargeException(maxBytes)
     return buffer
 }
 
@@ -654,16 +694,49 @@ data class FullTextTooLarge(
     override val throwable: Throwable? = null,
 ) : FeedParserError()
 
-/** What a reader can be told about [error]: the server could not be reached, it answered badly, or it did not send a feed. */
+/**
+ * What a reader can be told about [error]: the server could not be reached, took too long, answered
+ * with an error, broke off mid-download, sent something that is not a feed, or sent too much.
+ */
 fun syncFailureOf(error: FeedParserError): com.wanderwildwood.kirinuki.archmodel.SyncFailure {
     val kind =
         when (error) {
-            is FetchError -> com.wanderwildwood.kirinuki.archmodel.FailKind.NO_CONNECTION
-            is HttpError -> com.wanderwildwood.kirinuki.archmodel.FailKind.SERVER_ANSWERED
-            is NotHTML, is MetaDataParseError, is RSSParseError, is JsonFeedParseError, is NoAlternateFeeds,
-            is UnsupportedContentType, is NoBody,
-            -> com.wanderwildwood.kirinuki.archmodel.FailKind.NOT_A_FEED
-            else -> com.wanderwildwood.kirinuki.archmodel.FailKind.OTHER
+            // Before any of the body: the connection, or the server's first answer. Not a network
+            // fault at all (the database, a bug): said as such, not as "could not connect".
+            is FetchError ->
+                error.throwable?.let { failKindOfIo(it) ?: FailKind.OTHER } ?: FailKind.NO_CONNECTION
+            is HttpError -> FailKind.SERVER_ANSWERED
+            // Reading the body: a network fault here is the download breaking off, not a bad feed.
+            is RSSParseError -> error.throwable?.let(::failKindOfIo) ?: FailKind.NOT_A_FEED
+            is JsonFeedParseError -> error.throwable?.let(::failKindOfIo) ?: FailKind.NOT_A_FEED
+            is NotHTML, is MetaDataParseError, is NoAlternateFeeds, is UnsupportedContentType, is NoBody,
+            -> FailKind.NOT_A_FEED
+            is FullTextTooLarge -> FailKind.TOO_LARGE
+            else -> FailKind.OTHER
         }
     return com.wanderwildwood.kirinuki.archmodel.SyncFailure("", kind, (error as? HttpError)?.code ?: 0)
+}
+
+/**
+ * The kind of network fault [t] (or what caused it) was, or null if it was none. A connection
+ * that never opened is NO_CONNECTION; one that went quiet too long, TIMED_OUT; one that opened
+ * and then stopped, BROKE_OFF; a body over the limit, TOO_LARGE.
+ */
+internal fun failKindOfIo(t: Throwable): FailKind? {
+    var cause: Throwable? = t
+    var depth = 0
+    while (cause != null && depth < 8) {
+        when (cause) {
+            is FeedTooLargeException -> return FailKind.TOO_LARGE
+            is java.net.SocketTimeoutException -> return FailKind.TIMED_OUT
+            // OkHttp's whole-call timeout.
+            is java.io.InterruptedIOException -> if (cause.message == "timeout") return FailKind.TIMED_OUT
+            is java.net.UnknownHostException, is java.net.ConnectException, is java.net.NoRouteToHostException,
+            is javax.net.ssl.SSLHandshakeException, is java.net.PortUnreachableException,
+            -> return FailKind.NO_CONNECTION
+        }
+        cause = cause.cause.takeIf { it !== cause }
+        depth++
+    }
+    return if (t is IOException || t.cause is IOException) FailKind.BROKE_OFF else null
 }

@@ -15,7 +15,9 @@ import com.wanderwildwood.kirinuki.db.room.ID_UNSET
 import com.wanderwildwood.kirinuki.model.DownloadedArticles
 import com.wanderwildwood.kirinuki.model.FeedListFilter
 import com.wanderwildwood.kirinuki.podcast.EpisodeButtons
+import com.wanderwildwood.kirinuki.podcast.EpisodePlace
 import com.wanderwildwood.kirinuki.podcast.episodeButtonsFromString
+import com.wanderwildwood.kirinuki.podcast.episodePlaceFromString
 import com.wanderwildwood.kirinuki.util.FilePathProvider
 import com.wanderwildwood.kirinuki.util.PREF_MAX_ITEM_COUNT_PER_FEED
 import com.wanderwildwood.kirinuki.util.getStringNonNull
@@ -265,6 +267,24 @@ class SettingsStore(
         sp.edit().putBoolean(PREF_EPISODES_ONLY_WIFI, value).apply()
     }
 
+    // When an episode ends, the next one of the show starts. Off, unless asked.
+    private val _playNextEpisode = MutableStateFlow(sp.getBoolean(PREF_PLAY_NEXT_EPISODE, false))
+    val playNextEpisode = _playNextEpisode.asStateFlow()
+
+    fun setPlayNextEpisode(value: Boolean) {
+        _playNextEpisode.value = value
+        sp.edit().putBoolean(PREF_PLAY_NEXT_EPISODE, value).apply()
+    }
+
+    // Where a new download is kept. Episodes already kept stay where they are.
+    private val _episodesPlace = MutableStateFlow(episodePlaceFromString(sp.getString(PREF_EPISODES_PLACE, null)))
+    val episodesPlace = _episodesPlace.asStateFlow()
+
+    fun setEpisodesPlace(value: EpisodePlace) {
+        _episodesPlace.value = value
+        sp.edit().putString(PREF_EPISODES_PLACE, value.name.lowercase()).apply()
+    }
+
     // What the skip buttons on headphones do inside an episode. Skipping, unless asked.
     private val _episodeButtons =
         MutableStateFlow(episodeButtonsFromString(sp.getString(PREF_EPISODE_BUTTONS, null)))
@@ -296,6 +316,15 @@ class SettingsStore(
     fun setPodcastsInAllFeeds(value: Boolean) {
         _podcastsInAllFeeds.value = value
         sp.edit().putBoolean(PREF_PODCASTS_IN_ALL_FEEDS, value).apply()
+    }
+
+    // What the main page lists: everything, or only the podcasts, or only the reading.
+    private val _mainPageShows = MutableStateFlow(mainPageShowsFromString(sp.getString(PREF_MAIN_PAGE_SHOWS, null)))
+    val mainPageShows = _mainPageShows.asStateFlow()
+
+    fun setMainPageShows(value: MainPageShows) {
+        _mainPageShows.value = value
+        sp.edit().putString(PREF_MAIN_PAGE_SHOWS, value.name.lowercase()).apply()
     }
 
     // Whether the readers turn sideways with the phone.
@@ -737,7 +766,10 @@ const val PREF_SYNC_ONLY_CHARGING = "pref_sync_only_charging"
 const val PREF_SYNC_ONLY_WIFI = "pref_sync_only_wifi"
 const val PREF_EPISODES_ONLY_WIFI = "pref_episodes_only_wifi"
 const val PREF_EPISODE_BUTTONS = "pref_episode_buttons"
+const val PREF_PLAY_NEXT_EPISODE = "pref_play_next_episode"
+const val PREF_EPISODES_PLACE = "pref_episodes_place"
 const val PREF_PODCASTS_IN_ALL_FEEDS = "pref_podcasts_in_all_feeds"
+const val PREF_MAIN_PAGE_SHOWS = "pref_main_page_shows"
 const val PREF_SHOW_PODCASTS = "pref_show_podcasts"
 const val PREF_PODCASTS_UNPLAYED_ONLY = "pref_podcasts_unplayed_only"
 const val PREF_TURN_WITH_PHONE = "pref_turn_with_phone"
@@ -839,6 +871,7 @@ enum class UserSettings(
     SETTING_SYNC_ONLY_WIFI(key = PREF_SYNC_ONLY_WIFI),
     SETTING_EPISODES_ONLY_WIFI(key = PREF_EPISODES_ONLY_WIFI),
     SETTING_PODCASTS_IN_ALL_FEEDS(key = PREF_PODCASTS_IN_ALL_FEEDS),
+    SETTING_MAIN_PAGE_SHOWS(key = PREF_MAIN_PAGE_SHOWS),
     SETTING_SHOW_PODCASTS(key = PREF_SHOW_PODCASTS),
     SETTING_PODCASTS_UNPLAYED_ONLY(key = PREF_PODCASTS_UNPLAYED_ONLY),
     SETTING_SYNC_FREQ(key = PREF_SYNC_FREQ),

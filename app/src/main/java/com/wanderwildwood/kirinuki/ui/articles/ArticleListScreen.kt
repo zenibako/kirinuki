@@ -14,9 +14,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -28,6 +32,7 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import com.wanderwildwood.kirinuki.ui.compose.components.DottedRule
 import com.wanderwildwood.kirinuki.ui.compose.components.BarTitle
 import com.wanderwildwood.kirinuki.ui.PagedColumn
+import com.wanderwildwood.kirinuki.ui.feedFailureWords
 import com.wanderwildwood.kirinuki.ui.pulledWords
 import com.wanderwildwood.kirinuki.ui.rememberPull
 import com.mudita.mmd.components.text.TextMMD
@@ -36,6 +41,8 @@ import com.wanderwildwood.kirinuki.R
 import com.wanderwildwood.kirinuki.archmodel.FeedType
 import com.wanderwildwood.kirinuki.db.room.ID_UNSET
 import com.wanderwildwood.kirinuki.model.FeedListItem
+import com.wanderwildwood.kirinuki.podcast.StartedEpisode
+import com.wanderwildwood.kirinuki.podcast.clockText
 import com.wanderwildwood.kirinuki.ui.compose.components.BarIcon
 import com.wanderwildwood.kirinuki.ui.compose.theme.EInkSheet
 import com.wanderwildwood.kirinuki.ui.compose.theme.Icons
@@ -59,9 +66,20 @@ fun ArticleListScreen(
     val screenTitle by viewModel.screenTitle.collectAsStateWithLifecycle(initialValue = null)
     val (openFeedId, _) = viewModel.currentFeedAndTag.collectAsStateWithLifecycle().value
     val listState = rememberLazyListState()
-    val pull = rememberPull(viewModel::refresh, viewModel.syncOutcome, viewModel.syncRunning)
+    val pull = rememberPull(viewModel::refresh, viewModel.syncOutcome, viewModel.syncRunning, viewModel.syncProgress)
     val isPodcastList by viewModel.isPodcastList.collectAsStateWithLifecycle(initialValue = false)
     val unplayedOnly by viewModel.unplayedOnly.collectAsStateWithLifecycle()
+    val feedFailure by viewModel.feedFailure.collectAsStateWithLifecycle(initialValue = null)
+    val neverFetched by viewModel.neverFetched.collectAsStateWithLifecycle(initialValue = false)
+
+    // Which rows are on the phone: asked again when the list changes and when the screen comes back,
+    // since a download finishes or is removed while another screen is up.
+    var resumes by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumes++ }
+    val onPhone by produceState(emptySet<Long>(), items.itemCount, resumes) { value = viewModel.onPhoneIds() }
+    // Where a started episode was left, so a show's list says which ones are under way.
+    val places by produceState(emptyMap<Long, StartedEpisode>(), items.itemCount, resumes) { value = viewModel.startedPlaces() }
+
     var menuOpen by remember { mutableStateOf(false) }
 
     if (menuOpen) {
@@ -141,20 +159,35 @@ fun ArticleListScreen(
         if (items.itemCount == 0 && items.loadState.refresh !is LoadState.NotLoading) {
             return@Scaffold
         }
+        // The line above the list: how the sync just asked for went, and when there is none,
+        // why this feed's last fetch failed -- which is also why a feed can stand empty.
+        val statusLine =
+            pulledWords(pull.pulled, pull.pulledAt)
+                ?: feedFailure?.let { feedFailureWords(it) }
+                ?: if (neverFetched) stringResource(R.string.feed_not_fetched_yet) else null
         if (items.itemCount == 0) {
-            TextMMD(
-                text = stringResource(if (isPodcastList && unplayedOnly) R.string.nothing_unplayed else R.string.nothing_here),
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                        .padding(24.dp),
-            )
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(24.dp),
+            ) {
+                TextMMD(
+                    text = stringResource(if (isPodcastList && unplayedOnly) R.string.nothing_unplayed else R.string.nothing_here),
+                )
+                statusLine?.let { line ->
+                    TextMMD(
+                        text = line,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                }
+            }
             return@Scaffold
         }
 
         Column(Modifier.fillMaxSize().padding(padding)) {
-                    pulledWords(pull.pulled)?.let { line ->
+                    statusLine?.let { line ->
                         TextMMD(
                             text = line,
                             style = MaterialTheme.typography.labelSmall,
@@ -179,6 +212,8 @@ fun ArticleListScreen(
                     ArticleRow(
                         item = item,
                         showFeedName = showFeedName,
+                        onPhone = item.id in onPhone,
+                        place = places[item.id],
                         onClick = {
                             viewModel.open(item.id)
                             viewModel.markAsOpened(item.id)
@@ -197,6 +232,8 @@ fun ArticleListScreen(
 private fun ArticleRow(
     item: FeedListItem,
     showFeedName: Boolean,
+    onPhone: Boolean,
+    place: StartedEpisode?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -214,10 +251,21 @@ private fun ArticleRow(
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
         )
-        // One line, joined with " · ": where from, when, how long. The feed's name gives way
-        // first when the line is too long; the date and length are short and always whole.
+        // One line, joined with " · ": where from, when, how long, and for an episode how far in
+        // and whether it is on the phone (plain words, so it works with the radio off). The feed's
+        // name gives way first when the line is too long; the rest is short and kept whole,
+        // wrapping onto a second line rather than being cut to a stub.
         val length = readingTime(item.wordCount)
-        val tail = listOfNotNull(item.pubDate.ifBlank { null }, length).joinToString(SEPARATOR)
+        val placeText =
+            place?.let {
+                if (it.durationMs > 0L) {
+                    stringResource(R.string.episode_position_of, clockText(it.positionMs), clockText(it.durationMs))
+                } else {
+                    clockText(it.positionMs)
+                }
+            }
+        val phoneText = if (onPhone) stringResource(R.string.on_phone_mark) else null
+        val tail = listOfNotNull(item.pubDate.ifBlank { null }, length, placeText, phoneText).joinToString(SEPARATOR)
         // 18 sp, a step under the title, as the stock lists set times and captions.
         val meta = MaterialTheme.typography.bodyMedium
         Row {
@@ -231,7 +279,7 @@ private fun ArticleRow(
                 )
                 if (tail.isNotEmpty()) TextMMD(text = SEPARATOR, style = meta, maxLines = 1)
             }
-            if (tail.isNotEmpty()) TextMMD(text = tail, style = meta, maxLines = 1)
+            if (tail.isNotEmpty()) TextMMD(text = tail, style = meta, maxLines = 2)
         }
     }
 }

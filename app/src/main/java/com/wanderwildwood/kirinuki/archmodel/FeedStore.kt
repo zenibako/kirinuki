@@ -36,6 +36,8 @@ class FeedStore(
 
     suspend fun getFeed(feedId: Long): Feed? = feedDao.getFeed(feedId = feedId)
 
+    fun getFeedsWithNothingFetched(): Flow<List<FeedTitle>> = feedDao.getFeedsWithNothingFetched()
+
     suspend fun getFeed(url: URL): Feed? = feedDao.loadFeedWithUrl(url)
 
     suspend fun saveFeed(feed: Feed): Long =
@@ -73,6 +75,8 @@ class FeedStore(
         expandedTags: Set<String>,
         includePodcasts: Boolean,
         podcastsOn: Boolean,
+        showPodcasts: Boolean = true,
+        showArticles: Boolean = true,
     ): Flow<PagingData<FeedUnreadCount>> =
         Pager(
             config =
@@ -83,7 +87,7 @@ class FeedStore(
                     jumpThreshold = 50,
                 ),
         ) {
-            feedDao.getPagedNavDrawerItems(expandedTags, includePodcasts, podcastsOn)
+            feedDao.getPagedNavDrawerItems(expandedTags, includePodcasts, podcastsOn, showPodcasts, showArticles)
         }.flow
 
     fun getFeedTitles(

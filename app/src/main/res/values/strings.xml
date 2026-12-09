@@ -80,9 +80,13 @@
   <string name="synchronization">Syncing</string>
   <string name="syncing">Syncing</string>
   <string name="pull_syncing">Syncing…</string>
+  <string name="pull_syncing_count">Syncing… %1$d of %2$d</string>
+  <string name="pull_result_at">%1$s (at %2$s)</string>
   <string name="pull_up_to_date">Up to date</string>
-  <string name="pull_not_started">Could not sync just now</string>
+  <string name="pull_not_started">Sync has not started yet. The phone may be holding it back.</string>
   <string name="pull_unreachable">Could not reach the feeds</string>
+  <string name="pull_interrupted">Sync was interrupted. %1$d of %2$d feeds done.</string>
+  <string name="pull_interrupted_early">Sync was interrupted.</string>
   <string name="pull_some_failed">Some feeds could not be fetched</string>
   <string name="pull_one_no_connection">%1$s: could not connect to the server</string>
   <string name="pull_one_server_answered">%1$s: the server answered with error %2$d</string>
@@ -91,6 +95,26 @@
   <string name="pull_one_sign_in_refused">%1$s: the login was refused. See Settings, Sync with a feed server.</string>
   <string name="pull_failed_named">Could not fetch: %1$s</string>
   <string name="pull_failed_named_more">Could not fetch: %1$s and %2$d more</string>
+  <string name="pull_one_timed_out">%1$s: the server took too long to answer</string>
+  <string name="pull_one_broke_off">%1$s: the download broke off before the end</string>
+  <string name="pull_one_too_large">%1$s: the feed is too large to read</string>
+  <!-- A failed feed's name and, in brackets, why: "Walks (timed out)" -->
+  <string name="pull_named_reason">%1$s (%2$s)</string>
+  <string name="reason_no_connection">could not connect</string>
+  <string name="reason_timed_out">timed out</string>
+  <string name="reason_server_answered">server answered %1$d</string>
+  <string name="reason_broke_off">download broke off</string>
+  <string name="reason_not_a_feed">not a feed</string>
+  <string name="reason_too_large">too large</string>
+  <string name="reason_sign_in_refused">login refused</string>
+  <string name="reason_not_home_network">not on home network</string>
+  <!-- On a feed's own page, before its first fetch -->
+  <string name="feed_not_fetched_yet">Not fetched yet.</string>
+  <!-- Main page under Podcasts only: feeds not one item has been fetched for, so not yet known to be podcasts -->
+  <string name="nothing_fetched_heading">Nothing fetched yet</string>
+  <!-- On a feed's own page, when its last fetch failed: the reason above, then when -->
+  <string name="feed_last_failed">Last fetch failed: %1$s (%2$s)</string>
+  <string name="feed_last_failed_plain">Last fetch failed (%1$s)</string>
   <string name="only_on_wifi">Fetch feeds only on Wi-Fi</string>
   <string name="show_thumbnails">Show thumbnails</string>
   <string name="use_detect_language">Detect language</string>
@@ -390,7 +414,21 @@
   <string name="summary_only_notice">Only the summary the feed carried. Fetching the whole article does not always work.</string>
   <string name="add_feed_url">Feed address</string>
   <string name="add_feed_url_invalid">That does not look like an address the app can read. Use a web address such as example.com/feed.xml, or one that starts with gemini://, gopher:// or spartan://.</string>
-  <string name="opml_imported_count">Imported %1$d new feeds</string>
+  <!-- After an OPML import: "3 feeds added, 2 already here, 1 could not be used." -->
+  <string name="opml_result_sentence">%1$s.</string>
+  <plurals name="opml_result_added">
+    <item quantity="one">%d feed added</item>
+    <item quantity="other">%d feeds added</item>
+  </plurals>
+  <string name="opml_result_known">%1$d already here</string>
+  <string name="opml_result_unusable">%1$d could not be used</string>
+  <string name="opml_result_fetching">They are being fetched now.</string>
+  <string name="opml_result_wifi">They will be fetched on Wi-Fi.</string>
+  <string name="opml_result_unusable_heading">Not used</string>
+  <!-- An address from the file that was not imported, and why -->
+  <string name="opml_result_unusable_row">%1$s: %2$s</string>
+  <string name="opml_why_not_web">not a web address</string>
+  <string name="opml_why_bad">not a valid address</string>
   <string name="opml_exported_count">Saved %1$d feeds to the file</string>
   <string name="imported_feeds_from_opml">Feeds imported.</string>
   <string name="opml_import_ask_title">Import %1$s?</string>
@@ -510,6 +548,7 @@
   <string name="show_played_episodes">Show played episodes too</string>
   <string name="nothing_unplayed">No unplayed episodes.</string>
   <string name="episode_position_of">%1$s of %2$s</string>
+  <string name="episode_seek_bar">Place in the episode. Tap or drag to move.</string>
   <string name="episode_keep">Download</string>
   <string name="episode_downloading">Downloading</string>
   <string name="episode_downloading_percent">Downloading %d%%</string>
@@ -528,8 +567,32 @@
   <string name="turn_with_phone_summary">Articles and capsules turn sideways when the phone does. Everything else stays upright.</string>
   <string name="podcasts_in_all_feeds_summary">Episodes and articles together, newest first. Podcasts keep their own row either way.</string>
   <string name="episode_kept">On this phone</string>
+  <string name="episode_kept_card">On the SD card</string>
+  <!-- Settings: what the main page lists -->
+  <string name="main_page_shows">Main page shows</string>
+  <string name="main_page_everything">Everything</string>
+  <string name="main_page_podcasts">Podcasts only</string>
+  <string name="main_page_articles">Articles only</string>
+  <string name="main_page_everything_summary">Podcasts, articles and folders.</string>
+  <string name="main_page_podcasts_summary">Only the Podcasts row and its shows.</string>
+  <string name="main_page_articles_summary">Only articles and folders.</string>
+  <string name="main_page_empty">Nothing to show here. Change Main page shows in Settings.</string>
+  <!-- The Continue section at the top of the main page -->
+  <string name="continue_heading">Continue</string>
+  <string name="continue_more">%1$d more</string>
+  <string name="continue_fewer">Fewer</string>
+  <!-- A small mark on a row: its sound or text is on the phone and works with the radio off -->
+  <string name="on_phone_mark">On phone</string>
   <string name="episode_remove_armed">Remove — tap again</string>
-  <string name="episode_download_failed">Download failed</string>
+  <string name="episode_download_failed">Download failed. Tap to try again</string>
+  <string name="episode_no_room_phone">Not enough room on the phone</string>
+  <string name="episode_no_room_card">Not enough room on the SD card</string>
+  <string name="play_next_episode">Play the next episode</string>
+  <string name="play_next_episode_summary">When an episode ends, the next unplayed one of the show starts. Off, it stops.</string>
+  <string name="episodes_saved_where">Where episodes are saved</string>
+  <string name="episodes_saved_phone">On the phone</string>
+  <string name="episodes_saved_card">On the SD card</string>
+  <string name="episodes_saved_where_summary">Only new downloads go here. Episodes already saved stay where they are.</string>
   <string name="episode_chapters">Chapters</string>
   <string name="episode_transcript">Transcript</string>
   <string name="episode_transcript_now">Go to now</string>
@@ -551,6 +614,10 @@
   <string name="read_aloud_play">Read</string>
   <string name="read_aloud_pause">Pause</string>
   <string name="read_aloud_seek">Go to part %1$d of %2$d</string>
+  <string name="reader_page_of">Page %1$d of about %2$d</string>
+  <string name="reader_page_of_last">Page %1$d of %2$d, the last</string>
+  <string name="reader_page_short">%1$d of %2$d</string>
+  <string name="reader_page_short_about">%1$d of ~%2$d</string>
   <string name="server_sync_title">Sync with a feed server</string>
   <string name="server_sync_off">Off</string>
   <string name="server_sync_on">On: %1$s</string>
@@ -602,7 +669,9 @@
   <string name="find_podcast_where">The name you type is sent to Apple\'s podcast directory when you press Search, and nothing else. Tap a show to subscribe to it.</string>
   <string name="find_podcast_searching">Searching…</string>
   <string name="find_podcast_failed">The search could not be reached. Check the connection and try again.</string>
-  <string name="find_podcast_none">No podcast found for “%1$s”.</string>
+  <string name="find_podcast_none">No podcast found for “%1$s”. Try the show\'s full name, or put its feed address into Add feed.</string>
+  <string name="find_podcast_busy">The podcast directory is not answering just now. Try again in a minute.</string>
+  <string name="find_podcast_capped">Showing the first %1$d. Add a word to narrow it.</string>
   <string name="add_audio_folder">Audio files on this phone</string>
   <string name="add_audio_folder_detail">Choose a folder. Its sound files become one podcast under Podcasts, and a refresh picks up files added or taken away.</string>
   <string name="qr_not_address">That code does not hold a web or capsule address.</string>
