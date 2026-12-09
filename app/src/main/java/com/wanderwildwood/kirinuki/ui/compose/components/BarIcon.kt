@@ -31,7 +31,8 @@ fun BarIcon(
         modifier =
             modifier
                 .clickable(onClick = onClick)
-                .padding(12.dp)
-                .size(24.dp),
+                // A 28 dp glyph in a 48 dp target, the size of the stock apps' bar icons.
+                .padding(10.dp)
+                .size(28.dp),
     )
 }

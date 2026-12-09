@@ -38,7 +38,18 @@ class FeedsViewModel(
     val items: Flow<PagingData<FeedUnreadCount>> =
         repository.getPagedNavDrawerItems().cachedIn(viewModelScope)
 
-    val mainPageShows: StateFlow<MainPageShows> = repository.mainPageShows
+    /**
+     * What the main page shows: the setting, or everything while podcasts are off (Settings), when
+     * there are no episodes and Podcasts only would leave the page empty.
+     */
+    val mainPageShows: StateFlow<MainPageShows> =
+        combine(repository.mainPageShows, repository.showPodcasts) { shows, on ->
+            if (on) shows else MainPageShows.EVERYTHING
+        }.stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            if (repository.showPodcasts.value) repository.mainPageShows.value else MainPageShows.EVERYTHING,
+        )
 
     private val startedEpisodes = MutableStateFlow<List<ContinueItem>>(emptyList())
 
@@ -47,8 +58,8 @@ class FeedsViewModel(
      * episodes: the app keeps no place in an article. Empty under "Articles only".
      */
     val continueList: StateFlow<List<ContinueItem>> =
-        combine(startedEpisodes, repository.mainPageShows) { list, shows ->
-            if (shows.showsPodcasts) list else emptyList()
+        combine(startedEpisodes, repository.mainPageShows, repository.showPodcasts) { list, shows, on ->
+            if (on && shows.showsPodcasts) list else emptyList()
         }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /**
@@ -59,7 +70,7 @@ class FeedsViewModel(
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     val nothingFetched: StateFlow<List<FeedTitle>> =
-        repository.mainPageShows
+        mainPageShows
             .flatMapLatest { shows ->
                 if (shows == MainPageShows.PODCASTS) repository.getFeedsWithNothingFetched() else flowOf(emptyList())
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())

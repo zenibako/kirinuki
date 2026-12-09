@@ -377,7 +377,8 @@ class MainActivity : DIAwareComponentActivity() {
                 val viewModel: ArticleViewModel = entry.diAwareViewModel()
                 // An episode's volume keys are the system's, so the sound can be turned up.
                 val openArticle by viewModel.article.collectAsStateWithLifecycle()
-                val isEpisode = openArticle?.enclosure?.isAudio == true
+                val podcastsOn by viewModel.podcastsOn.collectAsStateWithLifecycle()
+                val isEpisode = podcastsOn && openArticle?.enclosure?.isAudio == true
                 DisposableEffect(isEpisode) {
                     episodeOpen.value = isEpisode
                     onDispose { episodeOpen.value = false }

@@ -65,6 +65,7 @@ class OpmlParserTest : DIAware {
                         UserSettings.SETTING_EPISODES_ONLY_WIFI -> "true"
                         UserSettings.SETTING_PODCASTS_IN_ALL_FEEDS -> "false"
                         UserSettings.SETTING_MAIN_PAGE_SHOWS -> "podcasts"
+                        UserSettings.SETTING_SHOW_PODCASTS -> "true"
                         UserSettings.SETTING_PODCASTS_UNPLAYED_ONLY -> "false"
                         UserSettings.SETTING_IMG_ONLY_WIFI -> "true"
                         UserSettings.SETTING_IMG_SHOW_THUMBNAILS -> "false"
@@ -138,6 +139,7 @@ class OpmlParserTest : DIAware {
                 settingsStore.setEpisodesOnlyOnWifi(true)
                 settingsStore.setPodcastsInAllFeeds(false)
                 settingsStore.setMainPageShows(MainPageShows.PODCASTS)
+                settingsStore.setShowPodcasts(true)
                 settingsStore.setPodcastsUnplayedOnly(false)
                 settingsStore.setSyncFrequency(SyncFrequency.EVERY_12_HOURS)
                 settingsStore.setMaxLines(6)

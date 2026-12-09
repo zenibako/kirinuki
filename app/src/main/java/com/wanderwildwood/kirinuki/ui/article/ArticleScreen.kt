@@ -1,6 +1,7 @@
 package com.wanderwildwood.kirinuki.ui.article
 
 import com.wanderwildwood.kirinuki.ui.compose.utils.textActions
+import com.wanderwildwood.kirinuki.ui.compose.components.BarTitle
 import androidx.compose.foundation.text.selection.SelectionContainer
 import android.content.res.Configuration
 import androidx.compose.foundation.clickable
@@ -20,8 +21,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.Alignment
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -43,14 +42,17 @@ import com.wanderwildwood.kirinuki.ui.ReaderColumn
 import com.wanderwildwood.kirinuki.ui.ReaderProgressLine
 import com.wanderwildwood.kirinuki.ui.rememberReaderProgress
 import com.mudita.mmd.components.text.TextMMD
-import com.mudita.mmd.components.top_app_bar.TopAppBarMMD
+import com.wanderwildwood.kirinuki.ui.compose.components.HouseTopBar
 import com.wanderwildwood.kirinuki.R
 import com.wanderwildwood.kirinuki.archmodel.TextToDisplay
 import com.wanderwildwood.kirinuki.archmodel.isAudio
 import com.wanderwildwood.kirinuki.net.isSmolnetUrl
 import com.wanderwildwood.kirinuki.net.isWebUrl
+import com.wanderwildwood.kirinuki.ui.compose.theme.EInkSheet
 import com.wanderwildwood.kirinuki.ui.compose.theme.HouseButton
 import com.wanderwildwood.kirinuki.ui.compose.theme.HOUSE_GAP
+import com.wanderwildwood.kirinuki.ui.compose.theme.SheetButton
+import com.wanderwildwood.kirinuki.ui.compose.theme.SheetCancel
 import com.wanderwildwood.kirinuki.ui.qr.QrLinkDialog
 import com.wanderwildwood.kirinuki.ui.compose.components.BarIcon
 import com.wanderwildwood.kirinuki.ui.compose.components.rememberLineFence
@@ -88,9 +90,11 @@ fun ArticleScreen(
     val textScale by viewModel.textScale.collectAsStateWithLifecycle()
     val openTitleInBrowser by viewModel.openTitleInBrowser.collectAsStateWithLifecycle()
     val onlyOnWifi by viewModel.onlyOnWifi.collectAsStateWithLifecycle()
+    val podcastsOn by viewModel.podcastsOn.collectAsStateWithLifecycle()
     val episodeExtras by viewModel.episodeExtras.collectAsStateWithLifecycle()
     var scaleOpen by remember { mutableStateOf(false) }
     var qrOpen by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
     val lineFence = rememberLineFence(listState)
 
     val readAloudOpen by viewModel.readAloudOpen.collectAsStateWithLifecycle()
@@ -133,9 +137,9 @@ fun ArticleScreen(
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBarMMD(
+            HouseTopBar(
                 title = {
-                    TextMMD(
+                    BarTitle(
                         text = article?.feedDisplayTitle.orEmpty(),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -149,54 +153,9 @@ fun ArticleScreen(
                     )
                 },
                 actions = {
-                    // Sideways, Read aloud is here, so the strip under the text can go and the text gets its room.
-                    if (sideways && article != null && article?.enclosure?.isAudio != true) {
-                        BarText(
-                            text = stringResource(if (readAloudOpen) R.string.read_aloud_close else R.string.read_aloud),
-                            onClick = viewModel::toggleReadAloud,
-                        )
-                    }
-                    // An article is read once opened and an episode once heard to the end; this
-                    // says so, or takes it back, by hand. Filled like the star when it is.
-                    article?.let { item ->
-                        val isEpisode = item.enclosure.isAudio
-                        BarIcon(
-                            icon = if (item.unread) Icons.NotPlayed else Icons.Played,
-                            contentDescription =
-                                stringResource(
-                                    when {
-                                        isEpisode && item.unread -> R.string.mark_played
-                                        isEpisode -> R.string.mark_unplayed
-                                        item.unread -> R.string.mark_read
-                                        else -> R.string.mark_unread
-                                    },
-                                ),
-                            onClick = { viewModel.togglePlayed() },
-                        )
-                    }
-                    // The setting is in settings, where it is set once. This is the same
-                    // setting reached from the one screen where the size is a question you
-                    // can actually answer, because the page you are judging is behind it.
-                    BarIcon(
-                        icon = Icons.TextScale,
-                        contentDescription = stringResource(R.string.text_scale),
-                        onClick = { scaleOpen = true },
-                    )
-                    BarIcon(
-                        icon =
-                            if (showingFullText) {
-                                Icons.Subject
-                            } else {
-                                Icons.Article
-                            },
-                        contentDescription =
-                            if (showingFullText) {
-                                stringResource(R.string.show_summary)
-                            } else {
-                                stringResource(R.string.fetch_full_article)
-                            },
-                        onClick = { viewModel.toggleFullText() },
-                    )
+                    // The star stays in the bar: it is the one press made on most articles.
+                    // Everything else is in the ⋮ sheet, so the bar keeps its width for the
+                    // feed's name, as the Kompakt's own apps do.
                     BarIcon(
                         icon =
                             if (article?.bookmarked == true) {
@@ -212,6 +171,13 @@ fun ArticleScreen(
                             },
                         onClick = { viewModel.toggleBookmarked() },
                     )
+                    if (article != null) {
+                        BarIcon(
+                            icon = Icons.More,
+                            contentDescription = stringResource(R.string.more_actions),
+                            onClick = { menuOpen = true },
+                        )
+                    }
                 },
             )
         },
@@ -342,7 +308,7 @@ fun ArticleScreen(
             // Read aloud lives in the strip under the text, where an episode's player is, not in
             // the bar: the bar keeps its width for the feed's name. Not for an episode, which
             // has its own sound.
-            if (article != null && article?.enclosure?.isAudio != true) {
+            if (article != null && !(podcastsOn && article?.enclosure?.isAudio == true)) {
                 ReadAloudPanel(
                     compact = sideways,
                     open = readAloudOpen,
@@ -360,7 +326,7 @@ fun ArticleScreen(
             // A podcast episode: the text above is its show notes, and the sound is played
             // from here. Outside the page-turning edges, which cover the whole text.
             val current = article
-            if (current != null && current.enclosure.isAudio) {
+            if (current != null && podcastsOn && current.enclosure.isAudio) {
                 EpisodePanel(
                     episode =
                         Episode(
@@ -374,6 +340,56 @@ fun ArticleScreen(
                     onKeepExtras = viewModel::keepExtras,
                 )
             }
+        }
+    }
+
+    val menuArticle = article
+    if (menuOpen && menuArticle != null) {
+        val isEpisode = podcastsOn && menuArticle.enclosure.isAudio
+        // Each press closes the sheet first: sheets chain, they never stack.
+        fun pick(action: () -> Unit) {
+            menuOpen = false
+            action()
+        }
+        EInkSheet(onDismiss = { menuOpen = false }, title = stringResource(R.string.menu_article)) {
+            // An article is read once opened and an episode once heard to the end; this
+            // says so, or takes it back, by hand.
+            SheetButton(
+                label =
+                    stringResource(
+                        when {
+                            isEpisode && menuArticle.unread -> R.string.mark_played
+                            isEpisode -> R.string.mark_unplayed
+                            menuArticle.unread -> R.string.mark_read
+                            else -> R.string.mark_unread
+                        },
+                    ),
+                onClick = { pick { viewModel.togglePlayed() } },
+            )
+            // Sideways, Read aloud is here, so the strip under the text can go and the text gets its room.
+            if (sideways && !isEpisode) {
+                SheetButton(
+                    label = stringResource(if (readAloudOpen) R.string.read_aloud_close else R.string.read_aloud),
+                    onClick = { pick { viewModel.toggleReadAloud() } },
+                )
+            }
+            SheetButton(
+                label = stringResource(if (showingFullText) R.string.show_summary else R.string.fetch_full_article),
+                onClick = { pick { viewModel.toggleFullText() } },
+            )
+            // The same setting as in settings, reached from the one screen where the size is a
+            // question you can answer, because the page you are judging is behind it.
+            SheetButton(
+                label = stringResource(R.string.text_scale),
+                onClick = { pick { scaleOpen = true } },
+            )
+            if (articleLink != null && (isWebUrl(articleLink) || isSmolnetUrl(articleLink))) {
+                SheetButton(
+                    label = stringResource(R.string.qr_show_link),
+                    onClick = { pick { qrOpen = true } },
+                )
+            }
+            SheetCancel(label = stringResource(R.string.cancel), onClick = { menuOpen = false })
         }
     }
 
@@ -403,17 +419,3 @@ private fun TextToDisplay.messageRes(): Int =
         TextToDisplay.FAILED_NOT_HTML -> R.string.failed_to_fetch_full_article_not_html
         TextToDisplay.FAILED_FULLTEXT_TOO_LARGE -> R.string.failed_to_fetch_full_article_too_large
     }
-
-/** A word in the top bar, where a bar icon would not say enough; 48 dp to press. */
-@Composable
-private fun BarText(
-    text: String,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = Modifier.heightIn(min = 48.dp).clickable(onClick = onClick).padding(horizontal = 12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        TextMMD(text = text, style = MaterialTheme.typography.bodyMedium)
-    }
-}

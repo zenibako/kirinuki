@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -708,6 +709,8 @@ private fun PageBar(
         Icon(
             painter = if (page.atStart) rememberVectorPainter(ChevronOutlineUp) else painterResource(com.mudita.mmd.R.drawable.chevron_filled_up),
             contentDescription = previous,
+            // Faint at the end it cannot turn past, as the Kompakt's own lists draw it (28 Nov 2026).
+            tint = if (page.atStart) LocalContentColor.current.copy(alpha = END_ARROW_ALPHA) else LocalContentColor.current,
             modifier = Modifier
                 .padding(vertical = 16.dp)
                 .size(24.dp)
@@ -745,6 +748,8 @@ private fun PageBar(
         Icon(
             painter = if (page.atEnd) rememberVectorPainter(ChevronOutlineDown) else painterResource(com.mudita.mmd.R.drawable.chevron_filled_down),
             contentDescription = next,
+            // Faint at the end it cannot turn past, as the Kompakt's own lists draw it (28 Nov 2026).
+            tint = if (page.atEnd) LocalContentColor.current.copy(alpha = END_ARROW_ALPHA) else LocalContentColor.current,
             modifier = Modifier
                 .padding(vertical = 16.dp)
                 .size(24.dp)
@@ -773,6 +778,9 @@ private fun pageLabel(name: String, english: String): String {
  * outline in the ink color, the same shape, size and place. MMD's own end chevron is dotted, which
  * e-ink shows as a grey dither.
  */
+/** How strong the arrow at a dead end is drawn: faint, the one grey the house allows for a disabled glyph. */
+private const val END_ARROW_ALPHA = 0.3f
+
 private val ChevronOutlineUp: ImageVector = chevronOutline(
     "ChevronOutlineUp",
     "M13.347,6.001C12.621,5.215 11.379,5.215 10.653,6.001L3.84,13.382C2.756,14.556 3.589,16.458 5.187,16.458H18.813C20.411,16.458 21.244,14.556 20.16,13.382L13.347,6.001Z",

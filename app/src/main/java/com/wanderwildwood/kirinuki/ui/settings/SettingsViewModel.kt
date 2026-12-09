@@ -39,6 +39,10 @@ class SettingsViewModel(
 
     val episodesOnlyOnWifi: StateFlow<Boolean> = repository.episodesOnlyOnWifi
 
+    val showPodcasts: StateFlow<Boolean> = repository.showPodcasts
+
+    fun setShowPodcasts(value: Boolean) = repository.setShowPodcasts(value)
+
     val podcastsInAllFeeds: StateFlow<Boolean> = repository.podcastsInAllFeeds
 
     fun setPodcastsInAllFeeds(value: Boolean) = repository.setPodcastsInAllFeeds(value)

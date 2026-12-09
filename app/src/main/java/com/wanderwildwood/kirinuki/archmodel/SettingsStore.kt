@@ -9,6 +9,8 @@ import androidx.annotation.StringRes
 import com.wanderwildwood.kirinuki.R
 import com.wanderwildwood.kirinuki.background.schedulePeriodicRssSync
 import com.wanderwildwood.kirinuki.db.room.BlocklistDao
+import com.wanderwildwood.kirinuki.db.room.ID_ALL_FEEDS
+import com.wanderwildwood.kirinuki.db.room.ID_PODCASTS
 import com.wanderwildwood.kirinuki.db.room.ID_UNSET
 import com.wanderwildwood.kirinuki.model.DownloadedArticles
 import com.wanderwildwood.kirinuki.model.FeedListFilter
@@ -291,6 +293,20 @@ class SettingsStore(
     fun setEpisodeButtons(value: EpisodeButtons) {
         _episodeButtons.value = value
         sp.edit().putString(PREF_EPISODE_BUTTONS, value.name.lowercase()).apply()
+    }
+
+    // Off, the app keeps no podcasts: a feed with sound files is read like any other, with
+    // no Podcasts row, no player and no episode settings. For a phone whose listening is done
+    // in another app, and whose feeds put a recording beside a written post.
+    private val _showPodcasts = MutableStateFlow(sp.getBoolean(PREF_SHOW_PODCASTS, true))
+    val showPodcasts = _showPodcasts.asStateFlow()
+
+    // Off, a Podcasts list left open goes back to All feeds, not to a row that is gone. Here
+    // rather than in the screen, so a backup restored with podcasts off does the same.
+    fun setShowPodcasts(value: Boolean) {
+        _showPodcasts.value = value
+        sp.edit().putBoolean(PREF_SHOW_PODCASTS, value).apply()
+        if (!value && currentFeedAndTag.value.first == ID_PODCASTS) setCurrentFeedAndTag(ID_ALL_FEEDS, "")
     }
 
     // Podcasts have their own row whatever this says. On, All feeds is everything together.
@@ -754,6 +770,7 @@ const val PREF_PLAY_NEXT_EPISODE = "pref_play_next_episode"
 const val PREF_EPISODES_PLACE = "pref_episodes_place"
 const val PREF_PODCASTS_IN_ALL_FEEDS = "pref_podcasts_in_all_feeds"
 const val PREF_MAIN_PAGE_SHOWS = "pref_main_page_shows"
+const val PREF_SHOW_PODCASTS = "pref_show_podcasts"
 const val PREF_PODCASTS_UNPLAYED_ONLY = "pref_podcasts_unplayed_only"
 const val PREF_TURN_WITH_PHONE = "pref_turn_with_phone"
 const val PREF_SYNC_FREQ = "pref_sync_freq"
@@ -855,6 +872,7 @@ enum class UserSettings(
     SETTING_EPISODES_ONLY_WIFI(key = PREF_EPISODES_ONLY_WIFI),
     SETTING_PODCASTS_IN_ALL_FEEDS(key = PREF_PODCASTS_IN_ALL_FEEDS),
     SETTING_MAIN_PAGE_SHOWS(key = PREF_MAIN_PAGE_SHOWS),
+    SETTING_SHOW_PODCASTS(key = PREF_SHOW_PODCASTS),
     SETTING_PODCASTS_UNPLAYED_ONLY(key = PREF_PODCASTS_UNPLAYED_ONLY),
     SETTING_SYNC_FREQ(key = PREF_SYNC_FREQ),
     SETTING_SYNC_ON_RESUME(key = PREF_SYNC_ON_RESUME),

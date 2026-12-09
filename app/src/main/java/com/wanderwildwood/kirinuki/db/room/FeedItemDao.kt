@@ -371,10 +371,13 @@ interface FeedItemDao {
           SELECT feed_items.id
           FROM feed_items
           JOIN feeds ON feed_items.feed_id = feeds.id
-          WHERE feeds.tag IS '' AND feed_items.feed_id NOT IN ($PODCAST_FEED_IDS)
+          WHERE feeds.tag IS '' AND feed_items.feed_id NOT IN ($PODCAST_FEED_IDS_IF_ON)
         )""",
     )
-    suspend fun markAllReadingAsRead(readTime: Instant = Instant.now())
+    suspend fun markAllReadingAsRead(
+        podcastsOn: Boolean,
+        readTime: Instant = Instant.now(),
+    )
 
     @Query("UPDATE feed_items SET read_time = coalesce(read_time, :readTime), notified = 1 WHERE feed_id IS :feedId")
     suspend fun markAllAsRead(

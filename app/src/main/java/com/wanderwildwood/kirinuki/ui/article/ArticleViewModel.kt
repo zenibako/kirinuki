@@ -75,7 +75,7 @@ class ArticleViewModel(
 
     /** Fetch both now, to be kept beside a downloaded episode. Safe to call again: kept files are not fetched twice. */
     fun keepExtras() {
-        val id = article.value?.takeIf { it.enclosure.isAudio }?.id ?: return
+        val id = article.value?.takeIf { it.isEpisode }?.id ?: return
         viewModelScope.launch {
             val item = withContext(Dispatchers.IO) { feedItemDao.loadFeedItem(id) } ?: return@launch
             val store = extrasStore()
@@ -156,7 +156,7 @@ class ArticleViewModel(
     init {
         viewModelScope.launch {
             article
-                .map { a -> a?.takeIf { it.enclosure.isAudio }?.id }
+                .map { a -> a?.takeIf { it.isEpisode }?.id }
                 .distinctUntilChanged()
                 .collectLatest { loadExtras(it) }
         }
@@ -224,6 +224,12 @@ class ArticleViewModel(
 
     /** Settings has its own switch for episodes, apart from the feeds'. */
     val onlyOnWifi: StateFlow<Boolean> = repository.episodesOnlyOnWifi
+
+    /** Off in Settings, a post with a sound file is read like any other, with no player. */
+    val podcastsOn: StateFlow<Boolean> = repository.showPodcasts
+
+    // From the repository, not [podcastsOn]: init, above, reads it before that is set.
+    private val Article.isEpisode: Boolean get() = repository.showPodcasts.value && enclosure.isAudio
 
     fun setTextScale(value: Float) = repository.setTextScale(value)
 

@@ -3,6 +3,7 @@ package com.wanderwildwood.kirinuki.archmodel
 import android.app.Application
 import android.content.Context
 import android.text.format.DateFormat
+import android.text.format.DateUtils
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
@@ -38,8 +39,13 @@ import org.kodein.di.instance
 import java.net.URL
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.time.temporal.ChronoUnit
+import java.util.Locale
 import java.util.Date
 import java.util.TimeZone
 
@@ -178,6 +184,8 @@ class FeedItemStore(
             // Podcasts have their own row; All feeds is the reading, unless the reader has
             // asked for the episodes to be shown in it too.
             feedId == ID_PODCASTS -> append("AND feed_id IN ($PODCAST_FEED_IDS)\n")
+            // Podcasts off, a feed with sound files is reading like any other.
+            feedId == ID_READING && !settingsStore.showPodcasts.value -> append("AND tag IS ''\n")
             feedId == ID_READING -> append("AND tag IS '' AND feed_id NOT IN ($PODCAST_FEED_IDS)\n")
             !includePodcasts -> append("AND feed_id NOT IN ($PODCAST_FEED_IDS)\n")
         }
@@ -335,7 +343,7 @@ class FeedItemStore(
     }
 
     suspend fun markAllReadingAsRead() {
-        dao.markAllReadingAsRead()
+        dao.markAllReadingAsRead(podcastsOn = settingsStore.showPodcasts.value)
     }
 
     fun getFeedsItemsWithDefaultFullTextNeedingDownload(): Flow<List<FeedItemIdWithLink>> = dao.getFeedsItemsWithDefaultFullTextNeedingDownload()
@@ -419,21 +427,62 @@ private fun PreviewItem.toFeedListItem(context: Context) =
         bookmarked = bookmarked,
         rawPubDate = pubDate,
         primarySortTime = primarySortTime,
-        wordCount = bestWordCount,
+        // The whole article once it has been fetched, whatever the feed's setting; until then
+        // what the feed carried. (bestWordCount gives 0 for a full-text feed not yet fetched.)
+        wordCount = if (wordCountFull > 0) wordCountFull else wordCount,
     )
 
+/**
+ * When an article came out, day-relative as the Kompakt's own apps put it: the time for today,
+ * "Yesterday", the weekday within the last six days, then "23 Nov" (with the year when it is not
+ * this year). Never "5 min ago": a label that ticks redraws the panel for nothing. Locale and
+ * the phone's 12/24-hour setting are followed.
+ *
+ * A feed that gives only a day ([isDayOnly]) is shown on that day, and "Today" rather than a
+ * time it never stated.
+ */
 internal fun ZonedDateTime?.formatForFeed(
     context: Context,
     zoneId: ZoneId = ZoneId.systemDefault(),
     today: LocalDate = LocalDate.now(zoneId),
 ): String =
     this?.let { publicationDate ->
-        val formatter =
-            if (publicationDate.withZoneSameInstant(zoneId).toLocalDate() >= today) {
-                DateFormat.getTimeFormat(context)
-            } else {
-                DateFormat.getMediumDateFormat(context)
+        val day = publicationDate.feedDay(zoneId)
+        val daysAgo = ChronoUnit.DAYS.between(day, today)
+        val locale = context.resources.configuration.locales[0] ?: Locale.getDefault()
+        // Midday on each day, so "Today" and "Yesterday" never fall on a boundary.
+        fun noon(of: LocalDate) = of.atStartOfDay(zoneId).plusHours(12).toInstant().toEpochMilli()
+        when {
+            // Today, or a date in the future (a feed with its clock ahead): the time, when the
+            // feed gave one.
+            daysAgo <= 0 && !publicationDate.isDayOnly() ->
+                DateFormat.getTimeFormat(context).apply { timeZone = TimeZone.getTimeZone(zoneId) }
+                    .format(Date.from(publicationDate.toInstant()))
+            daysAgo <= 1 ->
+                DateUtils.getRelativeTimeSpanString(
+                    noon(minOf(day, today)),
+                    noon(today),
+                    DateUtils.DAY_IN_MILLIS,
+                ).toString()
+            daysAgo < 7 -> day.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
+            else -> {
+                val skeleton = if (day.year == today.year) "dMMM" else "dMMMyyyy"
+                DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale).format(day)
             }
-        formatter.timeZone = TimeZone.getTimeZone(zoneId)
-        formatter.format(Date.from(publicationDate.toInstant()))
+        }
     } ?: ""
+
+/**
+ * True when the feed gave a day and no time: exactly midnight, to the nanosecond, in the feed's
+ * own zone. Feeds that date by day alone (matklad's, many static-site blogs) come through as
+ * "2026-05-12T00:00Z"; a story really posted at the stroke of midnight loses nothing by being
+ * shown on its day.
+ */
+internal fun ZonedDateTime.isDayOnly(): Boolean = toLocalTime() == LocalTime.MIDNIGHT
+
+/**
+ * The day an article belongs to on this phone's calendar. A day-only date is that day wherever
+ * the phone is: moved to New York, midnight UTC on 12 May would be the evening of the 11th.
+ */
+internal fun ZonedDateTime.feedDay(zoneId: ZoneId): LocalDate =
+    if (isDayOnly()) toLocalDate() else withZoneSameInstant(zoneId).toLocalDate()

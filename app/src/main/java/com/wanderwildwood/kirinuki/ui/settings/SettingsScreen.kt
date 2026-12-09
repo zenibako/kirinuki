@@ -27,9 +27,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mudita.mmd.components.switcher.SwitchMMD
 import com.mudita.mmd.components.text.TextMMD
-import com.mudita.mmd.components.top_app_bar.TopAppBarMMD
+import com.wanderwildwood.kirinuki.ui.compose.components.HouseTopBar
 import com.wanderwildwood.kirinuki.R
 import com.wanderwildwood.kirinuki.archmodel.MainPageShows
+import com.wanderwildwood.kirinuki.ui.compose.components.BarTitle
 import com.wanderwildwood.kirinuki.archmodel.SyncFrequency
 import com.wanderwildwood.kirinuki.model.DownloadedArticles
 import com.wanderwildwood.kirinuki.podcast.EpisodeButtons
@@ -68,6 +69,7 @@ fun SettingsScreen(
     val playNextEpisode by viewModel.playNextEpisode.collectAsStateWithLifecycle()
     val episodesPlace by viewModel.episodesPlace.collectAsStateWithLifecycle()
     val cardMounted by viewModel.cardMounted.collectAsStateWithLifecycle()
+    val showPodcasts by viewModel.showPodcasts.collectAsStateWithLifecycle()
     val podcastsInAllFeeds by viewModel.podcastsInAllFeeds.collectAsStateWithLifecycle()
     val mainPageShows by viewModel.mainPageShows.collectAsStateWithLifecycle()
     val turnWithPhone by viewModel.turnWithPhone.collectAsStateWithLifecycle()
@@ -92,8 +94,8 @@ fun SettingsScreen(
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBarMMD(
-                title = { TextMMD(text = stringResource(R.string.action_settings)) },
+            HouseTopBar(
+                title = { BarTitle(text = stringResource(R.string.action_settings)) },
                 navigationIcon = {
                     BarIcon(
                         icon = Icons.Back,
@@ -131,102 +133,116 @@ fun SettingsScreen(
             }
             item {
                 SwitchRow(
-                    title = stringResource(R.string.episodes_only_on_wifi),
-                    subtitle = stringResource(R.string.episodes_only_on_wifi_summary),
-                    checked = episodesOnlyOnWifi,
-                    onCheckedChange = viewModel::setEpisodesOnlyOnWifi,
+                    title = stringResource(R.string.show_podcasts),
+                    subtitle = stringResource(R.string.show_podcasts_summary),
+                    checked = showPodcasts,
+                    onCheckedChange = viewModel::setShowPodcasts,
                 )
             }
-            // Only with a card in the slot: without one there is nothing to choose.
-            if (cardMounted) {
+            // The episode settings mean nothing with podcasts off, so they go with them.
+            if (showPodcasts) {
                 item {
+                    SwitchRow(
+                        title = stringResource(R.string.episodes_only_on_wifi),
+                        subtitle = stringResource(R.string.episodes_only_on_wifi_summary),
+                        checked = episodesOnlyOnWifi,
+                        onCheckedChange = viewModel::setEpisodesOnlyOnWifi,
+                    )
+                }
+                // Only with a card in the slot: without one there is nothing to choose.
+                if (cardMounted) {
+                    item {
+                        ChoiceRow(
+                            title = stringResource(R.string.episodes_saved_where),
+                            value =
+                                stringResource(
+                                    when (episodesPlace) {
+                                        EpisodePlace.PHONE -> R.string.episodes_saved_phone
+                                        EpisodePlace.CARD -> R.string.episodes_saved_card
+                                    },
+                                ),
+                            note = stringResource(R.string.episodes_saved_where_summary),
+                            onClick = {
+                                viewModel.setEpisodesPlace(
+                                    if (episodesPlace == EpisodePlace.PHONE) EpisodePlace.CARD else EpisodePlace.PHONE,
+                                )
+                            },
+                        )
+                    }
+                }
+                item {
+                    SwitchRow(
+                        title = stringResource(R.string.play_next_episode),
+                        subtitle = stringResource(R.string.play_next_episode_summary),
+                        checked = playNextEpisode,
+                        onCheckedChange = viewModel::setPlayNextEpisode,
+                    )
+                }
+                // Two choices, so a tap turns it over; the line under it says what a press and a
+                // long press do in the one chosen.
+                item {
+                    val ahead = (EpisodeService.SEEK_FORWARD_MS / 1000).toInt()
+                    val back = (EpisodeService.SEEK_BACK_MS / 1000).toInt()
                     ChoiceRow(
-                        title = stringResource(R.string.episodes_saved_where),
+                        title = stringResource(R.string.episode_buttons),
                         value =
                             stringResource(
-                                when (episodesPlace) {
-                                    EpisodePlace.PHONE -> R.string.episodes_saved_phone
-                                    EpisodePlace.CARD -> R.string.episodes_saved_card
+                                when (episodeButtons) {
+                                    EpisodeButtons.SKIP -> R.string.episode_buttons_skip
+                                    EpisodeButtons.EPISODES -> R.string.episode_buttons_episodes
                                 },
                             ),
-                        note = stringResource(R.string.episodes_saved_where_summary),
+                        note =
+                            when (episodeButtons) {
+                                EpisodeButtons.SKIP -> stringResource(R.string.episode_buttons_skip_summary, ahead, back)
+                                EpisodeButtons.EPISODES ->
+                                    stringResource(R.string.episode_buttons_episodes_summary, ahead, back)
+                            },
                         onClick = {
-                            viewModel.setEpisodesPlace(
-                                if (episodesPlace == EpisodePlace.PHONE) EpisodePlace.CARD else EpisodePlace.PHONE,
+                            viewModel.setEpisodeButtons(
+                                when (episodeButtons) {
+                                    EpisodeButtons.SKIP -> EpisodeButtons.EPISODES
+                                    EpisodeButtons.EPISODES -> EpisodeButtons.SKIP
+                                },
                             )
                         },
                     )
                 }
+                item {
+                    SwitchRow(
+                        title = stringResource(R.string.podcasts_in_all_feeds),
+                        subtitle = stringResource(R.string.podcasts_in_all_feeds_summary),
+                        checked = podcastsInAllFeeds,
+                        onCheckedChange = viewModel::setPodcastsInAllFeeds,
+                    )
+                }
             }
-            item {
-                SwitchRow(
-                    title = stringResource(R.string.play_next_episode),
-                    subtitle = stringResource(R.string.play_next_episode_summary),
-                    checked = playNextEpisode,
-                    onCheckedChange = viewModel::setPlayNextEpisode,
-                )
-            }
-            // Two choices, so a tap turns it over; the line under it says what a press and a
-            // long press do in the one chosen.
-            item {
-                val ahead = (EpisodeService.SEEK_FORWARD_MS / 1000).toInt()
-                val back = (EpisodeService.SEEK_BACK_MS / 1000).toInt()
-                ChoiceRow(
-                    title = stringResource(R.string.episode_buttons),
-                    value =
-                        stringResource(
-                            when (episodeButtons) {
-                                EpisodeButtons.SKIP -> R.string.episode_buttons_skip
-                                EpisodeButtons.EPISODES -> R.string.episode_buttons_episodes
-                            },
-                        ),
-                    note =
-                        when (episodeButtons) {
-                            EpisodeButtons.SKIP -> stringResource(R.string.episode_buttons_skip_summary, ahead, back)
-                            EpisodeButtons.EPISODES ->
-                                stringResource(R.string.episode_buttons_episodes_summary, ahead, back)
-                        },
-                    onClick = {
-                        viewModel.setEpisodeButtons(
-                            when (episodeButtons) {
-                                EpisodeButtons.SKIP -> EpisodeButtons.EPISODES
-                                EpisodeButtons.EPISODES -> EpisodeButtons.SKIP
-                            },
-                        )
-                    },
-                )
-            }
-            item {
-                SwitchRow(
-                    title = stringResource(R.string.podcasts_in_all_feeds),
-                    subtitle = stringResource(R.string.podcasts_in_all_feeds_summary),
-                    checked = podcastsInAllFeeds,
-                    onCheckedChange = viewModel::setPodcastsInAllFeeds,
-                )
-            }
-            // Three choices, so a tap goes to the next; the line under it says what the one
-            // chosen leaves out.
-            item {
-                ChoiceRow(
-                    title = stringResource(R.string.main_page_shows),
-                    value =
-                        stringResource(
-                            when (mainPageShows) {
-                                MainPageShows.EVERYTHING -> R.string.main_page_everything
-                                MainPageShows.PODCASTS -> R.string.main_page_podcasts
-                                MainPageShows.ARTICLES -> R.string.main_page_articles
-                            },
-                        ),
-                    note =
-                        stringResource(
-                            when (mainPageShows) {
-                                MainPageShows.EVERYTHING -> R.string.main_page_everything_summary
-                                MainPageShows.PODCASTS -> R.string.main_page_podcasts_summary
-                                MainPageShows.ARTICLES -> R.string.main_page_articles_summary
-                            },
-                        ),
-                    onClick = { viewModel.setMainPageShows(mainPageShows.next()) },
-                )
+            // Podcasts or articles only means nothing with podcasts off: there is only one kind.
+            if (showPodcasts) {
+                // Three choices, so a tap goes to the next; the line under it says what the one
+                // chosen leaves out.
+                item {
+                    ChoiceRow(
+                        title = stringResource(R.string.main_page_shows),
+                        value =
+                            stringResource(
+                                when (mainPageShows) {
+                                    MainPageShows.EVERYTHING -> R.string.main_page_everything
+                                    MainPageShows.PODCASTS -> R.string.main_page_podcasts
+                                    MainPageShows.ARTICLES -> R.string.main_page_articles
+                                },
+                            ),
+                        note =
+                            stringResource(
+                                when (mainPageShows) {
+                                    MainPageShows.EVERYTHING -> R.string.main_page_everything_summary
+                                    MainPageShows.PODCASTS -> R.string.main_page_podcasts_summary
+                                    MainPageShows.ARTICLES -> R.string.main_page_articles_summary
+                                },
+                            ),
+                        onClick = { viewModel.setMainPageShows(mainPageShows.next()) },
+                    )
+                }
             }
             item {
                 SwitchRow(

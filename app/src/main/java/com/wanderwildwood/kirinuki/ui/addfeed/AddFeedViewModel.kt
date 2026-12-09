@@ -99,6 +99,9 @@ class AddFeedViewModel(
     /** The folders that exist, so that putting a feed in one is a tap and not a spelling test. */
     val folders: Flow<List<String>> = repository.allTags
 
+    /** Off in Settings, there is no podcast to find or folder of sound files to add. */
+    val podcastsOn: kotlinx.coroutines.flow.StateFlow<Boolean> = repository.showPodcasts
+
     /**
      * Unsubscribes, and takes the articles that came with the feed with it, except those kept with the star, which stay.
      *
