@@ -9,6 +9,7 @@ import androidx.core.app.NotificationManagerCompat
 import com.wanderwildwood.kirinuki.archmodel.Repository
 import com.wanderwildwood.kirinuki.db.room.ID_UNSET
 import com.wanderwildwood.kirinuki.model.RssLocalSync
+import com.wanderwildwood.kirinuki.model.notify
 import com.wanderwildwood.kirinuki.ui.ARG_FEED_ID
 import com.wanderwildwood.kirinuki.ui.ARG_FEED_TAG
 import com.wanderwildwood.kirinuki.util.logDebug
@@ -64,9 +65,27 @@ class KirinukiSyncService : Service(), DIAware {
             } catch (e: Exception) {
                 Log.e(LOG_TAG, "Sync service failure", e)
             } finally {
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
-                RssSyncRequests.finished()?.let { requestRssSync(di, it) }
+                // The articles fetched for feeds that notify, as the job path always did.
+                try {
+                    notify(applicationContext)
+                } catch (e: Exception) {
+                    Log.e(LOG_TAG, "Notifications after sync failed", e)
+                }
+                // What was asked while this pass ran goes next, in this same service; only once
+                // nothing is waiting does the service stop. stopSelf(startId) leaves a start that
+                // came after this one running.
+                val next = RssSyncRequests.finished()
+                val handedOn =
+                    next != null &&
+                        try {
+                            requestRssSync(di, next)
+                            true
+                        } catch (e: Exception) {
+                            Log.e(LOG_TAG, "Starting the waiting sync failed", e)
+                            false
+                        }
+                if (!handedOn) stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf(startId)
             }
         }
 
