@@ -127,8 +127,13 @@ internal class ReaderPageCounter {
     private var turns = 0
     private var shownPages: Int? = null
 
-    /** How far a turn goes, on average so far; before the first, most of a screen. */
-    private fun advance(viewport: Int): Double = if (turns > 0) turned / turns else viewport * 0.9
+    /**
+     * How far a turn goes: most of a screen to begin with, moved toward the turns seen as they come,
+     * the guess weighing as much as [PRIOR_TURNS] of them. One turn alone was too few: on the phone a
+     * short first turn (the title page, a long paragraph held over) put page 2's total 15 to 20 pages
+     * above the rest.
+     */
+    private fun advance(viewport: Int): Double = (viewport * 0.85 * PRIOR_TURNS + turned) / (PRIOR_TURNS + turns)
 
     fun update(
         span: ReaderSpan?,
@@ -170,6 +175,10 @@ internal class ReaderPageCounter {
         val pages = maxOf(page + 1, if (shown != null && abs(guess - shown) < 2) shown else guess)
         shownPages = pages
         return ReaderProgress(page, pages)
+    }
+
+    private companion object {
+        const val PRIOR_TURNS = 4
     }
 
     fun reset() {
