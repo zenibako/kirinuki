@@ -16,6 +16,19 @@ class ReaderProgressTest {
     }
 
     @Test
+    fun unseenRowsAreGuessedFromTheirText() {
+        // Seen: rows of 50, 200 and 400 characters at 40 + 0.5 px a character.
+        val weights = listOf(50, 200, 400, 1000, 20, null)
+        val heights = mapOf(0 to 65, 1 to 140, 2 to 240, 5 to 300)
+        val fit = readerFit(heights) { weights[it] }!!
+        assertEquals(40.0, fit.first, 0.01)
+        assertEquals(0.5, fit.second, 0.001)
+        // Row 3 guessed 540, row 4 guessed 50; the picture row is as tall as the pictures seen.
+        val span = readerSpan(heights, count = 6, gap = 0, first = 0, offset = 0) { weights[it] }!!
+        assertEquals(65.0 + 140 + 240 + 540 + 50 + 300, span.total, 0.01)
+    }
+
+    @Test
     fun aStoryThatFitsHasNoCount() {
         val c = ReaderPageCounter()
         assertNull(c.update(ReaderSpan(0.0, 800.0), viewport = 1000, atTop = true, atEnd = true))

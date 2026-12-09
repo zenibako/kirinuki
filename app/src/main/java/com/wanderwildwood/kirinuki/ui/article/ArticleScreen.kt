@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.wanderwildwood.kirinuki.model.html.textWeight
 import com.wanderwildwood.kirinuki.ui.ReaderColumn
 import com.wanderwildwood.kirinuki.ui.ReaderProgressLine
 import com.wanderwildwood.kirinuki.ui.rememberReaderProgress
@@ -303,7 +304,21 @@ fun ArticleScreen(
             }
 
             // How far in, for a story longer than a screen: under the text, above Read aloud.
-            ReaderProgressLine(progress = rememberReaderProgress(listState, pageKey = article?.id to showingFullText))
+            ReaderProgressLine(
+                progress =
+                    rememberReaderProgress(
+                        listState,
+                        pageKey = article?.id to showingFullText,
+                        // Row 0 is the title; the story's blocks follow it, and the link buttons end it.
+                        weight = { row ->
+                            when {
+                                row == 0 -> article?.title?.length
+                                state == TextToDisplay.CONTENT -> content.elements.getOrNull(row - 1)?.textWeight()
+                                else -> null
+                            }
+                        },
+                    ),
+            )
 
             // Read aloud lives in the strip under the text, where an episode's player is, not in
             // the bar: the bar keeps its width for the feed's name. Not for an episode, which
