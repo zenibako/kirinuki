@@ -107,50 +107,69 @@ internal fun requestRssSync(
     request: SyncRequest,
 ) {
     val context: Application by di.instance()
-
-    if (!RssSyncRequests.offer(request)) {
-        Log.i(RssSyncJob.LOG_TAG, "A sync is running; this one waits for it to end")
-        return
-    }
-
-    // Scheduling again under the same id replaces what is waiting there, so it takes in what that asked for.
-    val jobScheduler = context.getSystemService<JobScheduler>()
-    val pending = jobScheduler?.getMyPendingJob(BackgroundJobId.RSS_SYNC.jobId)?.extras?.let(::syncRequestOf)
-    val merged = mergedRequest(pending, request)
-
-    // Wifi only and on a metered network: the service would fetch over mobile data at once, so
-    // this waits as a job for an unmetered network, as it did before the service. The job marks
-    // itself started when it runs.
     val repository: Repository by di.instance()
-    if (!merged.forceNetwork && repository.syncOnlyOnWifi.value && isOnMeteredNetwork(context) && jobScheduler != null) {
-        scheduleRssSync(di, jobScheduler, merged)
-        return
-    }
-    // What waited as a job is taken into this pass, so it does not run again after.
-    if (pending != null) jobScheduler.cancel(BackgroundJobId.RSS_SYNC.jobId)
-    // From here until the service's pass ends, a new ask waits for this one rather than starting
-    // a second pass beside it. Set before the service starts, so an ask a moment later waits too.
-    RssSyncRequests.started(merged, System.currentTimeMillis())
+    val jobScheduler = context.getSystemService<JobScheduler>()
 
-    // Use foreground service instead of JobScheduler to avoid cancellation timeouts
-    val intent = Intent(context, KirinukiSyncService::class.java).apply {
-        putExtra(ARG_FEED_ID, merged.feedId)
-        putExtra(ARG_FEED_TAG, merged.feedTag)
-        putExtra(ARG_FORCE_NETWORK, merged.forceNetwork)
-        putExtra(MIN_FEED_AGE_MINUTES, 5)
-        putExtra(ARG_STALE_BEFORE, merged.staleBefore)
-        putExtra(ARG_FOLLOWS, merged.follows)
+    startSyncPass(request, System.currentTimeMillis()) { req ->
+        // Scheduling again under the same id replaces what is waiting there, so it takes in what that asked for.
+        val pending = jobScheduler?.getMyPendingJob(BackgroundJobId.RSS_SYNC.jobId)?.extras?.let(::syncRequestOf)
+        val merged = mergedRequest(pending, req)
+
+        // Wifi only and on a metered network: the service would fetch over mobile data at once, so
+        // this waits as a job for an unmetered network, as it did before the service. The job marks
+        // itself started when it runs, so the claim is given back, with anything asked meanwhile.
+        if (!merged.forceNetwork && repository.syncOnlyOnWifi.value && isOnMeteredNetwork(context) && jobScheduler != null) {
+            val waiting = RssSyncRequests.finished()
+            scheduleRssSync(di, jobScheduler, mergedRequest(merged, waiting ?: merged))
+            return@startSyncPass
+        }
+        // What waited as a job is taken into this pass, so it does not run again after.
+        if (pending != null) jobScheduler.cancel(BackgroundJobId.RSS_SYNC.jobId)
+
+        // Use foreground service instead of JobScheduler to avoid cancellation timeouts
+        val intent = Intent(context, KirinukiSyncService::class.java).apply {
+            putExtra(ARG_FEED_ID, merged.feedId)
+            putExtra(ARG_FEED_TAG, merged.feedTag)
+            putExtra(ARG_FORCE_NETWORK, merged.forceNetwork)
+            putExtra(MIN_FEED_AGE_MINUTES, 5)
+            putExtra(ARG_STALE_BEFORE, merged.staleBefore)
+            putExtra(ARG_FOLLOWS, merged.follows)
+        }
+        try {
+            context.startForegroundService(intent)
+        } catch (e: Exception) {
+            // Android 12 and up can refuse a foreground start from the background. Left marked
+            // running, every later ask would wait for a pass that never began; it waits as a job instead.
+            Log.w(RssSyncJob.LOG_TAG, "Sync service not started; scheduling a job instead", e)
+            // Anything asked in the moment since is taken into the same job.
+            val waiting = RssSyncRequests.finished()
+            if (jobScheduler != null) scheduleRssSync(di, jobScheduler, mergedRequest(merged, waiting ?: merged))
+        }
+    }
+}
+
+/**
+ * Starts a pass for [request] through [start] if no sync runs, and marks it running first, so an ask
+ * made before its service is up waits for it (see [RssSyncRequests.claim]). While one runs the ask is
+ * kept for after it. A start that fails gives the claim back, or no sync could ever start again.
+ */
+internal fun startSyncPass(
+    request: SyncRequest,
+    now: Long,
+    start: (SyncRequest) -> Unit,
+): Boolean {
+    if (!RssSyncRequests.claim(request, now)) {
+        Log.i(RssSyncJob.LOG_TAG, "A sync is running; this one waits for it to end")
+        return false
     }
     try {
-        context.startForegroundService(intent)
+        start(request)
     } catch (e: Exception) {
-        // Android 12 and up can refuse a foreground start from the background. Left marked
-        // running, every later ask would wait for a pass that never began; it waits as a job instead.
-        Log.w(RssSyncJob.LOG_TAG, "Sync service not started; scheduling a job instead", e)
-        // Anything asked in the moment since is taken into the same job.
-        val waiting = RssSyncRequests.finished()
-        if (jobScheduler != null) scheduleRssSync(di, jobScheduler, mergedRequest(merged, waiting ?: merged))
+        RssSyncRequests.finished()
+        Log.e(RssSyncJob.LOG_TAG, "Could not start the sync", e)
+        return false
     }
+    return true
 }
 
 /** Whether the network in use now is metered, or there is none: either way, not wifi to fetch on. */
