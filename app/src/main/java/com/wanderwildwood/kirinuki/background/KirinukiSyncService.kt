@@ -71,21 +71,14 @@ class KirinukiSyncService : Service(), DIAware {
                 } catch (e: Exception) {
                     Log.e(LOG_TAG, "Notifications after sync failed", e)
                 }
-                // What was asked while this pass ran goes next, in this same service; only once
-                // nothing is waiting does the service stop. stopSelf(startId) leaves a start that
-                // came after this one running.
-                val next = RssSyncRequests.finished()
-                val handedOn =
-                    next != null &&
-                        try {
-                            requestRssSync(di, next)
-                            true
-                        } catch (e: Exception) {
-                            Log.e(LOG_TAG, "Starting the waiting sync failed", e)
-                            false
-                        }
-                if (!handedOn) stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf(startId)
+                // What was asked meanwhile starts first, so it is not cut off: stopping by this start's id
+                // leaves the service running for a newer start, and only the last pass takes the notice away.
+                try {
+                    RssSyncRequests.finished()?.let { requestRssSync(di, it) }
+                } catch (e: Exception) {
+                    Log.e(LOG_TAG, "Starting the waiting sync failed", e)
+                }
+                if (stopSelfResult(startId)) stopForeground(STOP_FOREGROUND_REMOVE)
             }
         }
 
