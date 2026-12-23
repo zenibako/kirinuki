@@ -114,4 +114,16 @@ class RssSyncRequestsTest {
         assertTrue(startSyncPass(SyncRequest(), now = 2_000L) { started.add(it) })
         assertEquals(1, started.size)
     }
+
+    @Test
+    fun anAskMadeDuringAForcedSyncStillWaitsForWifi() {
+        startSyncPass(SyncRequest(forceNetwork = true), now = 1_000L) {}
+        startSyncPass(SyncRequest(), now = 1_100L) {}
+        val next = RssSyncRequests.finished()!!
+        // The forced pass does not lend its leave to use mobile data to the one after it.
+        assertTrue(mustWaitForWifi(next, wifiOnly = true) { true })
+        assertFalse(mustWaitForWifi(next, wifiOnly = true) { false })
+        assertFalse(mustWaitForWifi(next, wifiOnly = false) { true })
+        assertFalse(mustWaitForWifi(next.copy(forceNetwork = true), wifiOnly = true) { true })
+    }
 }
