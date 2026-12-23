@@ -107,7 +107,6 @@ internal fun requestRssSync(
     request: SyncRequest,
 ) {
     val context: Application by di.instance()
-    val repository: Repository by di.instance()
     val jobScheduler = context.getSystemService<JobScheduler>()
 
     startSyncPass(request, System.currentTimeMillis()) { req ->
@@ -118,7 +117,7 @@ internal fun requestRssSync(
         // Wifi only and on a metered network: the service would fetch over mobile data at once, so
         // this waits as a job for an unmetered network, as it did before the service. The job marks
         // itself started when it runs, so the claim is given back, with anything asked meanwhile.
-        if (!merged.forceNetwork && repository.syncOnlyOnWifi.value && isOnMeteredNetwork(context) && jobScheduler != null) {
+        if (jobScheduler != null && mustWaitForWifi(di, merged)) {
             val waiting = RssSyncRequests.finished()
             scheduleRssSync(di, jobScheduler, mergedRequest(merged, waiting ?: merged))
             return@startSyncPass
@@ -186,6 +185,22 @@ internal fun startSyncPass(
     }
     return true
 }
+
+/** Whether [request] has to wait for wifi now: only wifi is allowed, and the network in use is not that. */
+internal fun mustWaitForWifi(
+    di: DI,
+    request: SyncRequest,
+): Boolean {
+    val context: Application by di.instance()
+    val repository: Repository by di.instance()
+    return mustWaitForWifi(request, wifiOnly = repository.syncOnlyOnWifi.value) { isOnMeteredNetwork(context) }
+}
+
+internal inline fun mustWaitForWifi(
+    request: SyncRequest,
+    wifiOnly: Boolean,
+    isMetered: () -> Boolean,
+): Boolean = !request.forceNetwork && wifiOnly && isMetered()
 
 /** Whether the network in use now is metered, or there is none: either way, not wifi to fetch on. */
 private fun isOnMeteredNetwork(context: Context): Boolean {

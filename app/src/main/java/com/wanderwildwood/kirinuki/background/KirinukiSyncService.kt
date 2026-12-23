@@ -100,6 +100,12 @@ class KirinukiSyncService : Service(), DIAware {
                 val next = RssSyncRequests.finished() ?: break
                 // A service being stopped (its time used up, or Android ending it) takes on nothing more.
                 if (!isActive) break
+                // The pass that ended may have been let onto mobile data; this one may not be, so it
+                // waits as a job for wifi, as an ask made with nothing running does.
+                if (mustWaitForWifi(di, next)) {
+                    requestRssSync(di, next)
+                    break
+                }
                 if (!RssSyncRequests.claim(next, System.currentTimeMillis())) break
                 pass = next
                 minAge = 5
