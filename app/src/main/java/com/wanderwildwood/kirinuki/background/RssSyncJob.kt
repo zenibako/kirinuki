@@ -134,18 +134,33 @@ internal fun requestRssSync(
             putExtra(MIN_FEED_AGE_MINUTES, 5)
             putExtra(ARG_STALE_BEFORE, merged.staleBefore)
             putExtra(ARG_FOLLOWS, merged.follows)
+            putExtra(ARG_USER_INITIATED, merged.userInitiated)
         }
         try {
             context.startForegroundService(intent)
-        } catch (e: Exception) {
-            // Android 12 and up can refuse a foreground start from the background. Left marked
-            // running, every later ask would wait for a pass that never began; it waits as a job instead.
-            Log.w(RssSyncJob.LOG_TAG, "Sync service not started; scheduling a job instead", e)
-            // Anything asked in the moment since is taken into the same job.
-            val waiting = RssSyncRequests.finished()
-            if (jobScheduler != null) scheduleRssSync(di, jobScheduler, mergedRequest(merged, waiting ?: merged))
+        } catch (e: IllegalStateException) {
+            // From the background (a job's follow-up, the app closed) Android 12 and later refuse a
+            // foreground service; the sync then runs as a job, as it did before the service.
+            Log.w(RssSyncJob.LOG_TAG, "Foreground service refused; the sync runs as a job", e)
+            if (!scheduleRssSyncJob(di, merged)) throw e
         }
     }
+}
+
+/**
+ * Runs [request] as a one-off job, for when the foreground is refused: the job holds the ask (see
+ * KirinukiJobService) and passes on what is asked meanwhile. Never marked as asked by the reader,
+ * which Android allows only while the app is on screen. False if it could not be scheduled.
+ */
+internal fun scheduleRssSyncJob(
+    di: DI,
+    request: SyncRequest,
+): Boolean {
+    val jobScheduler: JobScheduler? by di.instanceOrNull()
+    val scheduler = jobScheduler ?: return false
+    return runCatching {
+        scheduleRssSync(di, scheduler, request, userJob = false)
+    }.isSuccess
 }
 
 /**
@@ -192,6 +207,7 @@ private fun scheduleRssSync(
     di: DI,
     jobScheduler: JobScheduler,
     request: SyncRequest,
+    userJob: Boolean = request.userInitiated,
 ) {
     val repository: Repository by di.instance()
     val context: Application by di.instance()
@@ -217,7 +233,7 @@ private fun scheduleRssSync(
                 },
             )
 
-    if (request.userInitiated && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+    if (userJob && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
         builder.setUserInitiated(true)
     }
 

@@ -30,8 +30,8 @@ android {
 
     defaultConfig {
         applicationId = "com.wanderwildwood.kirinuki"
-        versionCode = 87
-        versionName = "0.6.34"
+        versionCode = 91
+        versionName = "0.6.38"
         // TLS1.3 is enabled in Android 10 (29) and above
         minSdk = 29
         targetSdk =
@@ -240,6 +240,9 @@ dependencies {
     implementation(libs.bundles.android)
     implementation(libs.bundles.compose)
     implementation(libs.bundles.jvm)
+    // The Go feed parser (gofeed-android 0.2.7), rebuilt here so a large feed's memory is handed
+    // back after it is parsed: libs/GOFEED.md says how, and what changed.
+    implementation(files("libs/gofeed-android-0.2.7-memfree.aar"))
     implementation(libs.bundles.okhttp.android)
     implementation(libs.bundles.kotlin)
 
