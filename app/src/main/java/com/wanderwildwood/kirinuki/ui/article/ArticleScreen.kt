@@ -29,6 +29,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -42,6 +43,7 @@ import com.wanderwildwood.kirinuki.model.html.textWeight
 import com.wanderwildwood.kirinuki.ui.ReaderColumn
 import com.wanderwildwood.kirinuki.ui.ReaderProgressLine
 import com.wanderwildwood.kirinuki.ui.rememberReaderProgress
+import com.wanderwildwood.kirinuki.ui.dropReaderTrail
 import com.mudita.mmd.components.text.TextMMD
 import com.wanderwildwood.kirinuki.ui.compose.components.HouseTopBar
 import com.wanderwildwood.kirinuki.R
@@ -60,6 +62,7 @@ import com.wanderwildwood.kirinuki.ui.compose.components.rememberLineFence
 import com.wanderwildwood.kirinuki.ui.compose.components.LineFenceCover
 import com.wanderwildwood.kirinuki.ui.compose.components.LocalLineFence
 import com.wanderwildwood.kirinuki.ui.compose.components.ReaderEdges
+import com.wanderwildwood.kirinuki.ui.compose.html.LocalFollowsWebLinks
 import com.wanderwildwood.kirinuki.ui.compose.html.LocalSpoken
 import com.wanderwildwood.kirinuki.ui.compose.html.linearArticleContent
 import com.wanderwildwood.kirinuki.model.readaloud.ReadAloudTimeline
@@ -70,6 +73,7 @@ import com.wanderwildwood.kirinuki.util.hasWebBrowser
 import com.wanderwildwood.kirinuki.util.openInBrowser
 import com.wanderwildwood.kirinuki.util.canShareText
 import com.wanderwildwood.kirinuki.util.shareLink
+import kotlinx.coroutines.launch
 
 /**
  * The cutting itself. Title, where it came from, and the text -- the summary the feed
@@ -80,6 +84,7 @@ import com.wanderwildwood.kirinuki.util.shareLink
 fun ArticleScreen(
     onBack: () -> Unit,
     onFollowGemini: (String) -> Unit,
+    onFollowPage: (String) -> Unit,
     viewModel: ArticleViewModel,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
@@ -97,6 +102,7 @@ fun ArticleScreen(
     var qrOpen by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     val lineFence = rememberLineFence(listState)
+    val scope = rememberCoroutineScope()
 
     val readAloudOpen by viewModel.readAloudOpen.collectAsStateWithLifecycle()
     val readAloud by viewModel.readAloudState.collectAsStateWithLifecycle()
@@ -128,10 +134,8 @@ fun ArticleScreen(
     // remembers where it came from. Anything less and the title is what it always was.
     val sideways = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val articleLink = article?.link
-    val titleOpensPage =
-        openTitleInBrowser &&
-            articleLink != null &&
-            remember(context) { context.hasWebBrowser() }
+    val hasBrowser = remember(context) { context.hasWebBrowser() }
+    val titleOpensPage = openTitleInBrowser && articleLink != null && hasBrowser
     val canShare = remember(context) { context.canShareText() }
     val shareChooserTitle = stringResource(R.string.share_link)
 
@@ -190,7 +194,11 @@ fun ArticleScreen(
                     .padding(padding),
         ) {
             Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                CompositionLocalProvider(LocalLineFence provides lineFence, LocalSpoken provides spoken) {
+                CompositionLocalProvider(
+                    LocalLineFence provides lineFence,
+                    LocalSpoken provides spoken,
+                    LocalFollowsWebLinks provides true,
+                ) {
                     // Selectable again, as it was before the MMD rebuild dropped it: a word in an
                     // article is what Define and Note are most often wanted for. The menu over a
                     // selection is the shop's, with its ⋮ given back (TextActions.kt).
@@ -235,14 +243,22 @@ fun ArticleScreen(
                             TextToDisplay.CONTENT ->
                                 linearArticleContent(
                                     articleContent = content,
-                                    // Feeds hands nothing to the system. A stock Kompakt has no
-                                    // browser -- only the AOSP WebView test shell is registered for http --
-                                    // so an external open is a crash waiting to happen rather than a way
-                                    // out. The renderer only makes followable links tappable; this is the
-                                    // guard that keeps that true if it ever stops being.
-                                    onLinkClick = { url, _ ->
-                                        if (isSmolnetUrl(url)) {
-                                            onFollowGemini(url)
+                                    // Feeds follows a link itself and hands nothing to the system: a
+                                    // stock Kompakt has no browser, only the AOSP WebView test shell,
+                                    // which crashes on a real page. A capsule goes to the capsule reader,
+                                    // a web page to the page reader, and Back comes back here; a footnote
+                                    // moves to its place in this story. An address Feeds cannot read
+                                    // (mailto and the like) is not drawn as a link, and does nothing.
+                                    onLinkClick = { url, index ->
+                                        when (val target = storyLink(url, index, articleLink, article?.feedUrl)) {
+                                            is StoryLink.Capsule -> onFollowGemini(target.url)
+                                            is StoryLink.Page -> onFollowPage(target.url)
+                                            is StoryLink.Place ->
+                                                scope.launch {
+                                                    listState.dropReaderTrail()
+                                                    listState.scrollToItem(target.item)
+                                                }
+                                            StoryLink.Nowhere -> Unit
                                         }
                                     },
                                 )
@@ -261,32 +277,45 @@ fun ArticleScreen(
                         // is done with, rather than one more icon in a bar that already has to
                         // leave room for the feed's name. Beside it, the same address handed to
                         // another app (a note, a message), when something other than Feeds takes it.
+                        // Above them, on a phone that does have a browser, the page itself.
                         if (articleLink != null && (isWebUrl(articleLink) || isSmolnetUrl(articleLink))) {
                             item {
-                                // Same height for both, though only the QR label wraps at half width.
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp).height(IntrinsicSize.Min),
-                                    horizontalArrangement = Arrangement.spacedBy(HOUSE_GAP),
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(HOUSE_GAP),
                                 ) {
-                                    HouseButton(
-                                        label = stringResource(R.string.qr_show_link),
-                                        onClick = { qrOpen = true },
-                                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                                        maxLines = 2,
-                                    )
-                                    if (canShare) {
+                                    if (hasBrowser && isWebUrl(articleLink)) {
                                         HouseButton(
-                                            label = stringResource(R.string.share_link),
-                                            onClick = {
-                                                context.shareLink(
-                                                    title = article?.title.orEmpty(),
-                                                    link = articleLink,
-                                                    chooserTitle = shareChooserTitle,
-                                                )
-                                            },
+                                            label = stringResource(R.string.gemini_open_in_browser),
+                                            onClick = { context.openInBrowser(articleLink) },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
+                                    // Same height for both, though only the QR label wraps at half width.
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                                        horizontalArrangement = Arrangement.spacedBy(HOUSE_GAP),
+                                    ) {
+                                        HouseButton(
+                                            label = stringResource(R.string.qr_show_link),
+                                            onClick = { qrOpen = true },
                                             modifier = Modifier.weight(1f).fillMaxHeight(),
                                             maxLines = 2,
                                         )
+                                        if (canShare) {
+                                            HouseButton(
+                                                label = stringResource(R.string.share_link),
+                                                onClick = {
+                                                    context.shareLink(
+                                                        title = article?.title.orEmpty(),
+                                                        link = articleLink,
+                                                        chooserTitle = shareChooserTitle,
+                                                    )
+                                                },
+                                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                                                maxLines = 2,
+                                            )
+                                        }
                                     }
                                 }
                             }

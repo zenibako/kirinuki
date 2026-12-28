@@ -396,6 +396,7 @@ class MainActivity : DIAwareComponentActivity() {
                 ArticleScreen(
                     onBack = { navController.popBackStack() },
                     onFollowGemini = { navController.navigate(Route.gemini(it)) },
+                    onFollowPage = { navController.navigate(Route.webPage(it)) },
                     viewModel = viewModel,
                     listState = articleListState,
                 )
