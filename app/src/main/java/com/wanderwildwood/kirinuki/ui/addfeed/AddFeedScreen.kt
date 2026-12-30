@@ -6,31 +6,38 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mudita.mmd.components.buttons.ButtonMMD
@@ -43,20 +50,19 @@ import com.wanderwildwood.kirinuki.R
 import com.wanderwildwood.kirinuki.ui.compose.components.BarTitle
 import com.wanderwildwood.kirinuki.db.room.ID_UNSET
 import com.wanderwildwood.kirinuki.db.room.isSavedPages
-import com.wanderwildwood.kirinuki.podcast.isLocalFolder
+import com.wanderwildwood.kirinuki.model.AddressLook
 import com.wanderwildwood.kirinuki.model.ArticleRuleError
 import com.wanderwildwood.kirinuki.model.ArticleRuleSet
-import com.wanderwildwood.kirinuki.model.AddressLook
 import com.wanderwildwood.kirinuki.model.isToRead
 import com.wanderwildwood.kirinuki.net.isSmolnetUrl
 import com.wanderwildwood.kirinuki.net.isWebUrl
-import com.wanderwildwood.kirinuki.ui.compose.components.BarIcon
+import com.wanderwildwood.kirinuki.podcast.isLocalFolder
 import com.wanderwildwood.kirinuki.ui.FilesPicker
+import com.wanderwildwood.kirinuki.ui.compose.components.BarIcon
 import com.wanderwildwood.kirinuki.ui.compose.theme.HouseButton
 import com.wanderwildwood.kirinuki.ui.compose.theme.Icons
-import com.wanderwildwood.kirinuki.ui.qr.QrScanScreen
 import com.wanderwildwood.kirinuki.ui.compose.theme.rememberArmedFlag
-import androidx.compose.foundation.layout.imePadding
+import com.wanderwildwood.kirinuki.ui.qr.QrScanScreen
 
 /**
  * One screen for subscribing and for changing a feed afterwards, because the two hold the
@@ -327,6 +333,7 @@ fun AddFeedScreen(
                     modifier =
                         Modifier
                             .fillMaxWidth()
+                            .semantics { role = Role.Switch; toggleableState = ToggleableState(fullText) }
                             .clickable { fullText = !fullText },
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -337,7 +344,7 @@ fun AddFeedScreen(
                         )
                     }
                     Spacer(Modifier.width(16.dp))
-                    SwitchMMD(checked = fullText, onCheckedChange = { fullText = it })
+                    SwitchMMD(checked = fullText, onCheckedChange = { fullText = it }, modifier = Modifier.clearAndSetSemantics {})
                 }
                 // Two boxes rather than a rule editor: a rule is one line of text, and a
                 // builder for FieldName=pattern would be more screens to walk than the thing

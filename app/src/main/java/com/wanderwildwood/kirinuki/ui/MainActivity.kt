@@ -237,6 +237,8 @@ class MainActivity : DIAwareComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The volume buttons set the sound this app plays, also while nothing is playing.
+        volumeControlStream = android.media.AudioManager.STREAM_MUSIC
 
         // A window built again keeps its screens and its question; only a fresh start reads the
         // intent, or a turn would ask, or open, the same address a second time.

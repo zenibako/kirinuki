@@ -770,7 +770,12 @@ class RssLocalSync(
 
                         // Do not update feed url if auth or token params
                         if (urlHasNoAuthParams(feedSql.url) && urlHasNoQueryParams(feedSql.url)) {
-                            feedSql.url = feed.feed_url?.let { sloppyLinkToStrictURLNoThrows(it) } ?: feedSql.url
+                            val movedTo = feed.feed_url?.let { sloppyLinkToStrictURLNoThrows(it) }
+                            // The same show can be in the list twice, at its old address and at the one it moved
+                            // to. An address belongs to one feed: taking it here failed the save, so the feed was
+                            // said not to have been fetched on every sync, with all its episodes already in.
+                            val holder = movedTo?.let { repository.getFeed(it) }
+                            if (movedTo != null && (holder == null || holder.id == feedSql.id)) feedSql.url = movedTo
                         }
 
                         // Important to keep image if there is one in case of null

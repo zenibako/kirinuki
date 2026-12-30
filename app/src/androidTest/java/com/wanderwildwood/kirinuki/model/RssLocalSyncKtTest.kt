@@ -1,5 +1,6 @@
 package com.wanderwildwood.kirinuki.model
 
+import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider.getApplicationContext
@@ -18,6 +19,7 @@ import com.wanderwildwood.kirinuki.db.room.BlocklistDao
 import com.wanderwildwood.kirinuki.db.room.Feed
 import com.wanderwildwood.kirinuki.db.room.FeedDao
 import com.wanderwildwood.kirinuki.db.room.FeedItemDao
+import com.wanderwildwood.kirinuki.db.room.GReaderDao
 import com.wanderwildwood.kirinuki.db.room.ID_UNSET
 import com.wanderwildwood.kirinuki.db.room.ReadStatusSyncedDao
 import com.wanderwildwood.kirinuki.db.room.RemoteReadMark
@@ -70,6 +72,7 @@ class RssLocalSyncKtTest : DIAware {
     val testDb = TestDatabaseRule(getApplicationContext())
 
     override val di by DI.lazy {
+        bind<Application>() with singleton { getApplicationContext<KirinukiApplication>() }
         bind<AppDatabase>() with instance(testDb.db)
         bind<FeedDao>() with singleton { testDb.db.feedDao() }
         bind<FeedItemDao>() with singleton { testDb.db.feedItemDao() }
@@ -77,6 +80,7 @@ class RssLocalSyncKtTest : DIAware {
         bind<RemoteReadMarkDao>() with singleton { testDb.db.remoteReadMarkDao() }
         bind<ReadStatusSyncedDao>() with singleton { testDb.db.readStatusSyncedDao() }
         bind<SyncRemoteDao>() with singleton { testDb.db.syncRemoteDao() }
+        bind<GReaderDao>() with singleton { testDb.db.greaderDao() }
         bind<FeedStore>() with singleton { FeedStore(di) }
         bind<FeedItemStore>() with singleton { FeedItemStore(di) }
         bind<SettingsStore>() with
@@ -171,6 +175,37 @@ class RssLocalSyncKtTest : DIAware {
 
         return id
     }
+
+    @Test
+    fun aFeedThatMovedToAnotherFeedsAddressIsStillTakenInAndKeepsItsOwn() =
+        runBlocking {
+            val oldUrl = server.url("/old").toUrl()
+            val newUrl = server.url("/new").toUrl()
+            val twice = insertFeed("imported name", oldUrl, "", isJson = false)
+            val other = insertFeed("", newUrl, cowboyAtom, isJson = false)
+            responses[oldUrl] = MockResponse().setResponseCode(301).setHeader("Location", newUrl.toString())
+
+            rssLocalSync.syncFeeds(feedId = twice)
+
+            val saved = testDb.db.feedDao().getFeed(twice)!!
+            assertNotEquals("the feed was saved, so it has the name it gives itself", "imported name", saved.title)
+            assertEquals(oldUrl.toString(), saved.url.toString())
+            assertEquals(newUrl.toString(), testDb.db.feedDao().getFeed(other)!!.url.toString())
+        }
+
+    @Test
+    fun aFeedThatMovedToAFreeAddressTakesIt() =
+        runBlocking {
+            val oldUrl = server.url("/old").toUrl()
+            val newUrl = server.url("/new").toUrl()
+            val id = insertFeed("imported name", oldUrl, "", isJson = false)
+            responses[newUrl] = MockResponse().setHeader("Content-Type", "application/xml").setBody(cowboyAtom)
+            responses[oldUrl] = MockResponse().setResponseCode(301).setHeader("Location", newUrl.toString())
+
+            rssLocalSync.syncFeeds(feedId = id)
+
+            assertEquals(newUrl.toString(), testDb.db.feedDao().getFeed(id)!!.url.toString())
+        }
 
     @Test
     fun syncCowboyJsonWorks() =

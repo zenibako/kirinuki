@@ -1,6 +1,6 @@
 # Feeds — Privacy Policy
 
-Version 0.6.38. Last reviewed 22 December 2026.
+Version 0.6.38. Last updated 29 December 2026.
 
 ## The short version
 
@@ -27,7 +27,6 @@ From `app/src/main/AndroidManifest.xml`:
 - `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_MEDIA_PLAYBACK`: so a podcast keeps playing with the screen off.
 - `WAKE_LOCK`: so a sync or a podcast is not cut off while the screen is dark.
 - `CAMERA`: to read a QR code holding a feed's, site's or story's address, and for nothing else. It is asked for only when you press Scan a QR code, and the camera is held only while the scanner is open. The picture is read on the phone (with ZXing) for the code and nothing else: no frame is kept, saved or sent anywhere, and the camera is let go when the scanner closes. Refusing it leaves everything else in the app as it was; the address can still be typed.
-- `READ_EXTERNAL_STORAGE` (Android 9 and below) and `WRITE_EXTERNAL_STORAGE` (Android 10): for OPML import and export on older phones. The app installs on Android 10 and later, so the first is never used; the Kompakt runs Android 12, so on it neither is ever asked for.
 
 The store also lists `com.wanderwildwood.kirinuki.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` because it reads the APK. AndroidX declares it for its own internal receivers; it is signature-level and namespaced to this app, so nothing else can hold it and it grants no access to anything on the phone.
 
@@ -98,6 +97,12 @@ Feeds connects to the sites, podcasts and capsules you add, and a feed server if
 
 If you point Feeds at a server of your own, what that server keeps is yours to manage.
 <!-- /shared-about privacy section -->
+
+<!-- shared-about legal section -->
+## How long data is kept
+
+What the app keeps on this phone stays until you delete it, clear the app's data in Android's settings or uninstall the app. Anything saved, shared or synced outside the app stays there until it is removed there. How long a service or a server keeps a request is set by whoever runs it.
+<!-- /shared-about legal section -->
 
 ## Changes
 

@@ -1,16 +1,15 @@
 package com.wanderwildwood.kirinuki.ui.settings
 
-import com.wanderwildwood.kirinuki.CrashNote
 import android.text.format.Formatter
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -24,10 +23,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mudita.mmd.components.switcher.SwitchMMD
 import com.mudita.mmd.components.text.TextMMD
+import com.wanderwildwood.kirinuki.CrashNote
 import com.wanderwildwood.kirinuki.ui.compose.components.HouseTopBar
 import com.wanderwildwood.kirinuki.R
 import com.wanderwildwood.kirinuki.archmodel.MainPageShows
@@ -43,12 +49,12 @@ import com.wanderwildwood.kirinuki.ui.compose.components.BarIcon
 import com.wanderwildwood.kirinuki.ui.compose.theme.AboutDialog
 import com.wanderwildwood.kirinuki.ui.compose.theme.DarkMode
 import com.wanderwildwood.kirinuki.ui.compose.theme.Icons
+import com.wanderwildwood.kirinuki.ui.compose.theme.rememberArmedFlag
 import com.wanderwildwood.kirinuki.util.DuraSpeed
 import com.wanderwildwood.kirinuki.util.hasWebBrowser
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import com.wanderwildwood.kirinuki.ui.compose.theme.rememberArmedFlag
 
 /**
  * Everything worth deciding, on one screen. What is not here is not a setting:
@@ -288,7 +294,7 @@ fun SettingsScreen(
                     onMore = { viewModel.setTextScale((textScale + 0.1f).coerceAtMost(3.0f)) },
                 )
             }
-            item {
+            if (DarkMode.ownSwitch(context)) item {
                 SwitchRow(
                     title = stringResource(R.string.settings_dark),
                     checked = DarkMode.on,
@@ -465,6 +471,7 @@ private fun SwitchRow(
         modifier =
             modifier
                 .fillMaxWidth()
+                .semantics { role = Role.Switch; toggleableState = ToggleableState(checked) }
                 .clickable(enabled = enabled) { onCheckedChange(!checked) }
                 .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
@@ -480,7 +487,7 @@ private fun SwitchRow(
             }
         }
         Spacer(Modifier.width(16.dp))
-        SwitchMMD(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+        SwitchMMD(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled, modifier = Modifier.clearAndSetSemantics {})
     }
 }
 
