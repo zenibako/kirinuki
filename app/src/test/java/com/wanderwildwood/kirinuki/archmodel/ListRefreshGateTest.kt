@@ -115,26 +115,49 @@ class ListRefreshGateTest {
     }
 
     @Test
-    fun aHeldChangeStillLetsTheListScrollOnWithTheNewRows() =
+    fun scrollingOnAfterAHeldChangeReadsTheWholeListAgainInsteadOfRepeatingRows() =
         runTest {
             var rows = listOf("a", "b", "c", "d")
             val made = mutableListOf<Rows>()
             gate.syncStarted()
             gate.request("warm") {} // the second's first change has gone
             val source = GatedPagingSource(gate) { Rows(rows).also { made.add(it) } }
+            val first = source.load(PagingSource.LoadParams.Refresh(key = null, loadSize = 2, placeholdersEnabled = false))
+            assertIs<PagingSource.LoadResult.Page<Int, String>>(first)
+            assertEquals(listOf("a", "b"), first.data)
 
-            rows = listOf("a", "b", "c", "d", "e")
-            made.last().invalidate() // Room saw a write: held back
+            // A sync adds a newer article at the top: Room saw a write, held back.
+            rows = listOf("x", "a", "b", "c", "d")
+            made.last().invalidate()
             assertFalse(source.invalid)
 
-            val page = source.load(PagingSource.LoadParams.Append(key = 2, loadSize = 10, placeholdersEnabled = false))
-            assertIs<PagingSource.LoadResult.Page<Int, String>>(page)
-            assertEquals(listOf("c", "d", "e"), page.data)
+            // The next page at the old offset would be [b, c] from the new rows: b twice. Instead the
+            // whole list is read again at once.
+            val next = source.load(PagingSource.LoadParams.Append(key = 2, loadSize = 2, placeholdersEnabled = false))
+            assertIs<PagingSource.LoadResult.Invalid<Int, String>>(next)
+            assertTrue(source.invalid)
+            assertTrue(made.all { it.invalid })
+        }
+
+    @Test
+    fun aHeldChangeBeforeTheFirstPageIsReadFromTheNewRows() =
+        runTest {
+            var rows = listOf("a", "b")
+            val made = mutableListOf<Rows>()
+            gate.syncStarted()
+            gate.request("warm") {}
+            val source = GatedPagingSource(gate) { Rows(rows).also { made.add(it) } }
+
+            rows = listOf("x", "a", "b")
+            made.last().invalidate() // held back, nothing shown yet
+            val first = source.load(PagingSource.LoadParams.Refresh(key = null, loadSize = 10, placeholdersEnabled = false))
+            assertIs<PagingSource.LoadResult.Page<Int, String>>(first)
+            assertEquals(listOf("x", "a", "b"), first.data)
+            assertFalse(source.invalid)
             assertEquals(2, made.size)
 
             advanceTo(11_000L)
-            assertTrue(source.invalid) // the whole list is read again a second on
-            assertTrue(made.all { it.invalid })
+            assertTrue(source.invalid) // the held change still goes a second on
         }
 
     @Test

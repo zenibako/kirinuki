@@ -107,8 +107,10 @@ object ListRefresh {
 
 /**
  * A paged list read through [make] (a Room paging source), whose "read it again" goes through [gate].
- * While a change is held back, a page still to be loaded is read from a new source of the same query,
- * so scrolling works on; the whole list is read again when the change is passed on.
+ * While a change is held back, the pages already shown stay as they are. If the list then needs
+ * another page (the reader scrolls on), the whole list is read again at once: a page read from the
+ * changed rows at an offset counted on the old ones could repeat or skip articles, and a repeated
+ * article is a repeated key, which the list can't show.
  */
 class GatedPagingSource<V : Any>(
     private val gate: RefreshGate,
@@ -136,6 +138,13 @@ class GatedPagingSource<V : Any>(
         if (invalid) return LoadResult.Invalid()
         val result = inner.load(params)
         if (result !is LoadResult.Invalid || invalid) return result
+        if (params !is LoadParams.Refresh) {
+            // The rows changed under pages already shown: read the whole list again rather than mix
+            // a page of the new rows with pages of the old ones.
+            invalidate()
+            return LoadResult.Invalid()
+        }
+        // The first page of this list: nothing shown yet to mix with, so read it from the new rows.
         val next =
             synchronized(this) {
                 if (inner.invalid) fresh().also { inner = it } else inner
